@@ -115,12 +115,18 @@ export function useGlobeLayers(enabled: Set<LayerId>, liveShips: boolean) {
           setStatus((s) => ({ ...s, [id]: { state: "error", count: s[id]?.count ?? 0, error: e instanceof Error ? e.message : String(e) } }));
         }
       };
-      load();
+      // Both news layers hit GDELT, which allows one request per 5 s: start labor later.
+      const delay = id === "labor" && ids.includes("geopolitics") ? 7000 : 0;
+      const first = setTimeout(load, delay);
+      timers.push(first as unknown as ReturnType<typeof setInterval>);
       timers.push(setInterval(load, LAYER_BY_ID[id].refreshMs ?? 15 * 60_000));
     }
     return () => {
       ctrl.abort();
-      timers.forEach(clearInterval);
+      timers.forEach((t) => {
+        clearInterval(t);
+        clearTimeout(t);
+      });
     };
   }, [liveKey]);
 

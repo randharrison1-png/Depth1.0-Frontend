@@ -266,16 +266,19 @@ const WB = [
 ] as const;
 
 export async function fetchEconomy(): Promise<LayerPayload> {
-  const codes = ECONOMIES.map((e) => e.iso3).join(";");
+  const wanted = new Set(ECONOMIES.map((e) => e.iso3));
   const values = new Map<string, Record<string, { v: number; year: string }>>();
   const errors: string[] = [];
   const results = await Promise.allSettled(
-    WB.map(([ind]) => getJson<[unknown, { countryiso3code: string; date: string; value: number | null }[] | null]>(`https://api.worldbank.org/v2/country/${codes}/indicator/${ind}?format=json&mrnev=1&per_page=200`)),
+    // The all-countries query is much faster than a list of country codes.
+    WB.map(([ind]) =>
+      getJson<[unknown, { countryiso3code: string; date: string; value: number | null }[] | null]>(`https://api.worldbank.org/v2/country/all/indicator/${ind}?format=json&mrnev=1&per_page=400`, 25000),
+    ),
   );
   results.forEach((r, i) => {
     if (r.status !== "fulfilled") return void errors.push(msg(r.reason));
     for (const row of r.value[1] ?? []) {
-      if (row.value == null) continue;
+      if (row.value == null || !wanted.has(row.countryiso3code)) continue;
       const rec = values.get(row.countryiso3code) ?? {};
       rec[WB[i][1]] = { v: row.value, year: row.date };
       values.set(row.countryiso3code, rec);
@@ -305,13 +308,18 @@ export async function fetchEconomy(): Promise<LayerPayload> {
 
 type Gdelt = { articles?: { url: string; title: string; seendate: string; domain: string; sourcecountry: string }[] };
 
-async function gdelt(query: string) {
+async function gdelt(query: string, retry = true): Promise<{ title: string; url: string; source: string; time: string }[]> {
   const q = encodeURIComponent(`${query} sourcelang:english`);
   const res = await fetch(`https://api.gdeltproject.org/api/v2/doc/doc?query=${q}&mode=artlist&format=json&maxrecords=75&timespan=72h&sort=datedesc`, {
     headers: UA,
     signal: AbortSignal.timeout(20000),
     cache: "no-store",
   });
+  // GDELT allows one request every 5 seconds per IP; wait once and retry.
+  if (res.status === 429 && retry) {
+    await new Promise((r) => setTimeout(r, 6000));
+    return gdelt(query, false);
+  }
   if (!res.ok) throw new Error(`GDELT ${res.status}${res.status === 429 ? " (rate limited, retry in a minute)" : ""}`);
   const text = await res.text();
   const data = (text.trim().startsWith("{") ? JSON.parse(text) : {}) as Gdelt;
