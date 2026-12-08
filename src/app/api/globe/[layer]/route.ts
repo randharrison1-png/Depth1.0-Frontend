@@ -31,6 +31,12 @@ export async function GET(request: Request, ctx: RouteContext<"/api/globe/[layer
   const h = HANDLERS[layer];
   if (!h) return Response.json({ error: "Unknown layer" }, { status: 404 });
   const body = await h.run();
+  // ?summary=1 returns counts and one sample item, for health checks.
+  if (new URL(request.url).searchParams.has("summary")) {
+    const b = body as { points?: unknown[]; ships?: unknown[]; headlines?: unknown[]; error?: string; updated?: string; source?: string };
+    const list = b.points ?? b.ships ?? [];
+    return Response.json({ count: list.length, headlines: b.headlines?.length, error: b.error, updated: b.updated, source: b.source, sample: list[0], firstHeadline: b.headlines?.[0] });
+  }
   const failed = typeof body === "object" && body !== null && "error" in body && (body as { error?: string }).error;
   return Response.json(body, {
     headers: {
