@@ -3,6 +3,10 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Vessel, VesselType } from "@/lib/data/types";
+import type { ImageryId } from "@/lib/globe/layers";
+import type { GlobePoint, LayerId } from "@/lib/globe/types";
+import { LayerPanel } from "./LayerPanel";
+import { useGlobeLayers } from "./useGlobeLayers";
 import { CHOKEPOINTS, LANES, TYPE_COLORS, TYPE_LABELS } from "@/lib/shipping/routes";
 import { FleetSim, distanceKm, type ShipState } from "@/lib/shipping/sim";
 
@@ -43,6 +47,25 @@ export function ShippingView({ vessels }: { vessels: Vessel[] }) {
   const [query, setQuery] = useState("");
   const [counts, setCounts] = useState<ReturnType<typeof countAt>>(() => countAt(sim, new Set()));
   const [selState, setSelState] = useState<ShipState | null>(null);
+  const [layers, setLayers] = useState<Set<LayerId>>(() => new Set<LayerId>(["weather", "energy", "exchanges"]));
+  const [showSim, setShowSim] = useState(true);
+  const [liveAis, setLiveAis] = useState(true);
+  const [backdrop, setBackdrop] = useState<ImageryId | null>(null);
+  const [feature, setFeature] = useState<GlobePoint | null>(null);
+  const live = useGlobeLayers(layers, liveAis);
+
+  const toggleLayer = (id: LayerId) => {
+    setLayers((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+    // The drought layer is the soil-moisture image.
+    if (id === "drought") setBackdrop((b) => (layers.has("drought") ? (b === "soil" ? null : b) : "soil"));
+    if (id === "satellite" && layers.has("satellite") && backdrop !== "soil") setBackdrop(null);
+    setFeature((f) => (f && f.layer === id ? null : f));
+  };
 
   // Simulated clock: hours since reference, advancing at `speed`x real time.
   const clockState = useRef({ base: 0, startedAt: 0, speed: 600 });
@@ -127,10 +150,26 @@ export function ShippingView({ vessels }: { vessels: Vessel[] }) {
   return (
     <div className="grid h-[calc(100vh-var(--header-height))] grid-cols-1 grid-rows-[minmax(360px,1fr)_auto] lg:grid-cols-[1fr_360px] lg:grid-rows-1">
       <div className="relative min-h-[360px] overflow-hidden border-b border-border lg:border-b-0 lg:border-r">
-        <ShippingGlobe sim={sim} clock={clock} visibleTypes={visible} selected={selected} onSelect={setSelected} alertChokepoints={alerts} focus={focus} />
+        <ShippingGlobe
+          sim={sim}
+          clock={clock}
+          visibleTypes={visible}
+          selected={selected}
+          onSelect={setSelected}
+          alertChokepoints={alerts}
+          focus={focus}
+          showSim={showSim}
+          features={live.points}
+          paths={live.paths}
+          selectedFeature={feature}
+          onSelectFeature={setFeature}
+          backdrop={backdrop ? `/api/globe/imagery?id=${backdrop}` : null}
+        />
+
 
         {/* Overlay: filters and time */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-3">
+        <div className="pointer-events-none absolute inset-x-0 top-0 bottom-10 flex flex-col gap-2 p-3">
+        <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="pointer-events-auto flex flex-wrap gap-px">
             {ALL_TYPES.map((t) => (
               <button
@@ -150,6 +189,23 @@ export function ShippingView({ vessels }: { vessels: Vessel[] }) {
             <button onClick={() => setVisible(new Set(ALL_TYPES))} className="label h-8 cursor-pointer border border-border bg-surface px-2.5 hover:text-primary">
               All
             </button>
+            <button
+              onClick={() => setLiveAis((v) => !v)}
+              aria-pressed={liveAis}
+              title={live.ships.error ? `Live AIS error: ${live.ships.error}` : `${live.ships.source ?? ""}`}
+              className={`label ml-2 flex h-8 cursor-pointer items-center gap-2 border px-2.5 ${liveAis ? "border-inverted bg-inverted text-on-inverted!" : "border-border bg-background opacity-60"}`}
+            >
+              <span className={`size-2 ${live.ships.error ? "bg-signal" : liveAis ? "bg-background" : "bg-inactive"}`} aria-hidden />
+              Live AIS
+              <span className="numeric-data">{live.ships.points.length}</span>
+            </button>
+            <button
+              onClick={() => setShowSim((v) => !v)}
+              aria-pressed={showSim}
+              className={`label h-8 cursor-pointer border px-2.5 ${showSim ? "border-border bg-surface text-primary!" : "border-border bg-background opacity-50"}`}
+            >
+              Simulated
+            </button>
           </div>
           <div className="pointer-events-auto flex items-center gap-px">
             <span className="label mr-2">Sim speed</span>
@@ -165,8 +221,11 @@ export function ShippingView({ vessels }: { vessels: Vessel[] }) {
             ))}
           </div>
         </div>
-        <p className="label pointer-events-none absolute bottom-3 left-3">
-          Sample fleet on simulated lanes · click a ship to inspect · drag to rotate
+        <LayerPanel enabled={layers} onToggle={toggleLayer} status={live.status} backdrop={backdrop} onBackdrop={setBackdrop} />
+        </div>
+        <p className="label pointer-events-none absolute bottom-3 left-3 max-w-[70%]">
+          {liveAis ? `Live AIS: ${live.ships.points.length} tankers and cargo ships, ${live.ships.coverage || "Baltic"}` : "Live AIS off"}
+          {showSim ? " · elsewhere simulated lanes" : ""} · click any marker to inspect
         </p>
       </div>
 
@@ -196,6 +255,52 @@ export function ShippingView({ vessels }: { vessels: Vessel[] }) {
             </tbody>
           </table>
         </section>
+
+        {feature && (
+          <section className="border-b border-border p-4">
+            <div className="mb-2 flex items-baseline justify-between">
+              <h2 className="label">{feature.kind}</h2>
+              <button onClick={() => setFeature(null)} className="label cursor-pointer hover:text-primary">Clear</button>
+            </div>
+            <p className={`ticker mb-2 text-base ${feature.alert ? "text-signal" : ""}`}>{feature.name}</p>
+            <dl className="numeric-data text-[12px]">
+              {(feature.facts ?? []).map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-4 border-b border-border/60 py-1">
+                  <dt className="label shrink-0">{k}</dt>
+                  <dd className="text-right">{v}</dd>
+                </div>
+              ))}
+              <div className="flex justify-between gap-4 py-1">
+                <dt className="label">Lat, lng</dt>
+                <dd className="text-right">{feature.lat.toFixed(2)}, {feature.lng.toFixed(2)}</dd>
+              </div>
+            </dl>
+            {feature.url && (
+              <a href={feature.url} target="_blank" rel="noreferrer" className="label mt-2 inline-block underline hover:text-primary">
+                Source
+              </a>
+            )}
+          </section>
+        )}
+
+        {live.headlines.length > 0 && (
+          <section className="border-b border-border p-4">
+            <h2 className="label mb-2">Headlines · geopolitics and labor · 72 h</h2>
+            <ul className="flex max-h-72 flex-col overflow-y-auto text-[12px]">
+              {live.headlines.slice(0, 40).map((h) => (
+                <li key={h.url} className="border-b border-border/60 py-1.5">
+                  <a href={h.url} target="_blank" rel="noreferrer" className="hover:text-primary">
+                    {h.title}
+                  </a>
+                  <p className="numeric-data mt-0.5 text-[11px] text-secondary">
+                    {h.layer === "labor" ? "LABOR" : "GEO"}
+                    {h.region ? ` · ${h.region.toUpperCase()}` : ""} · {h.source} · {h.time.slice(5, 16).replace("T", " ")}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <section className="border-b border-border p-4">
           <h2 className="label mb-2">Vessel</h2>
@@ -230,7 +335,7 @@ export function ShippingView({ vessels }: { vessels: Vessel[] }) {
               </dl>
             </div>
           ) : (
-            <p className="text-sm text-secondary">Click a ship on the globe or pick one below.</p>
+            <p className="text-sm text-secondary">Click a ship on the globe or pick one below. Live AIS ships open in the panel above.</p>
           )}
         </section>
 
