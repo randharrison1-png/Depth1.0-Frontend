@@ -11,15 +11,17 @@ export function IndexCards({ quotes: initial }: { quotes: (Quote & { index: stri
   return (
     <div className="grid grid-cols-2 gap-[var(--grid-gap)] xl:grid-cols-4">
       {quotes.map((q) => {
-        const index = (q as Quote & { index: string }).index;
+        const index = q.index;
         const neg = q.changePct < 0;
         return (
-          <Link key={q.symbol} href={`/markets/${q.symbol}`} className="panel flex flex-col gap-2 hover:bg-elevated">
+          <Link key={q.symbol} href={`/markets/${encodeURIComponent(q.symbol)}`} className="panel flex flex-col gap-2 hover:bg-elevated">
             <div className="flex items-baseline justify-between">
               <span className="label">{index}</span>
-              <span className="ticker text-xs text-secondary">{q.symbol}</span>
+              <span className={`ticker text-xs ${q.source === "sample" ? "text-signal" : "text-secondary"}`} title={q.source === "sample" ? "Live feed unavailable, sample value" : undefined}>
+                {q.source === "sample" ? "SAMPLE" : q.symbol}
+              </span>
             </div>
-            <span className="display-metric text-[clamp(1.4rem,3vw,1.9rem)]">{q.price.toFixed(2)}</span>
+            <span className="display-metric text-[clamp(1.4rem,3vw,1.9rem)]">{q.price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
             <span className={`numeric-data text-xs ${neg ? "text-negative" : "text-positive"}`}>
               {neg ? "▼" : "▲"} {q.change >= 0 ? "+" : ""}
               {q.change.toFixed(2)} ({q.changePct >= 0 ? "+" : ""}

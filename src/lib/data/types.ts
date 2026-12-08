@@ -15,6 +15,8 @@ export type Quote = {
   volume: number;
   /** Intraday closes for sparklines. */
   intraday: number[];
+  /** "live" from a market data feed, "sample" when the feed was unavailable. */
+  source?: "live" | "sample";
 };
 
 export type Candle = { time: number; open: number; high: number; low: number; close: number; volume: number };
@@ -26,6 +28,7 @@ export type HeatmapStock = {
   /** Market cap in billions USD. */
   marketCap: number;
   changePct: number;
+  source?: "live" | "sample";
 };
 
 export type WorldMarket = {
@@ -36,11 +39,13 @@ export type WorldMarket = {
   /** Local session times, 24h "HH:MM". */
   open: string;
   close: string;
-  /** ETF used as a free stand-in for the market's index. */
+  /** Index symbol used for the market's performance (Yahoo format, e.g. ^FTSE). */
   proxy: string;
   indexName: string;
   changePct: number;
   intraday: number[];
+  price?: number;
+  source?: "live" | "sample";
 };
 
 export type StrategyStatus = "live" | "paused" | "paper";

@@ -1,4 +1,4 @@
-import { Metric, Panel } from "@/components/matrix";
+import { Metric, NotAvailable, Panel } from "@/components/matrix";
 import { AllocationBar, FlowBars } from "@/components/charts/svg";
 import { EquityChart } from "@/components/charts/EquityChart";
 import { InvestorView } from "@/components/fund/InvestorView";
@@ -9,6 +9,23 @@ export const metadata = { title: "Depth1.0 · Funds" };
 
 export default async function FundsPage() {
   const [fund, investors, strategies] = await Promise.all([getFund(), getInvestors(), getStrategies()]);
+  if (!fund)
+    return (
+      <div className="grid grid-cols-12 gap-[var(--grid-gap)] p-[var(--grid-gap)]">
+        <h1 className="label col-span-12 text-primary!">Funds</h1>
+        {["AUM", "NAV / unit", "YTD", "Since inception"].map((t) => (
+          <Panel key={t} className="col-span-6 lg:col-span-3">
+            <span className="label">{t}</span>
+            <NotAvailable />
+          </Panel>
+        ))}
+        {["NAV per unit", "Allocation by strategy", "Capital flows", "Investor accounts"].map((t) => (
+          <Panel key={t} title={t} className="col-span-12 lg:col-span-6">
+            <NotAvailable what="Fund and investor data will appear once the Depth1.0 backend is connected." />
+          </Panel>
+        ))}
+      </div>
+    );
   const first = fund.nav[0].nav;
   const last = fund.nav[fund.nav.length - 1];
   const prev = fund.nav[fund.nav.length - 2];

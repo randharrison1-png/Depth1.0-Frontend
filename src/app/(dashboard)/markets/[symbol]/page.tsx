@@ -6,10 +6,6 @@ import { SymbolSearch } from "@/components/market/SymbolSearch";
 import { getCandles, getHeatmap, getQuote, knownSymbols } from "@/lib/data";
 import { compactUsd } from "@/lib/metrics";
 
-export async function generateStaticParams() {
-  return knownSymbols().map((symbol) => ({ symbol }));
-}
-
 export default function TickerPage({ params }: PageProps<"/markets/[symbol]">) {
   return (
     <Suspense fallback={<p className="label p-4">Loading</p>}>

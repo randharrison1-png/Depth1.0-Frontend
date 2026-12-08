@@ -4,7 +4,7 @@
  */
 import { gauss, hashString, rng, walk } from "./random";
 import { LANES, SIZE_CLASSES } from "../shipping/routes";
-import { DEFAULT_WATCHLIST, INDEX_ETFS, OTHER_ETFS, UNIVERSE } from "./universe";
+import { DEFAULT_WATCHLIST, INDEX_ETFS, OTHER_ETFS, UNIVERSE, WORLD_INDICES } from "./universe";
 import type {
   AlertEvent,
   AlertRule,
@@ -42,6 +42,7 @@ const priceOf = new Map<string, { name: string; price: number }>([
   ...UNIVERSE.map(([s, n, , , p]) => [s, { name: n, price: p }] as const),
   ...INDEX_ETFS.map((e) => [e.symbol, { name: e.name, price: e.price }] as const),
   ...OTHER_ETFS.map((e) => [e.symbol, { name: e.name, price: e.price }] as const),
+  ...WORLD_INDICES.map((e) => [e.symbol, { name: e.name, price: e.price }] as const),
 ]);
 
 export function knownSymbols() {
@@ -66,6 +67,7 @@ export function mockQuote(symbol: string): Quote {
     change: info.price - prevClose,
     volume: Math.round(2e6 + r() * 6e7),
     intraday,
+    source: "sample",
   };
 }
 
@@ -93,13 +95,13 @@ export function mockHeatmap(): HeatmapStock[] {
 
 export function mockWorldMarkets(): WorldMarket[] {
   const base: Omit<WorldMarket, "changePct" | "intraday">[] = [
-    { id: "NYC", city: "New York", exchange: "NYSE / Nasdaq", timeZone: "America/New_York", open: "09:30", close: "16:00", proxy: "SPY", indexName: "S&P 500" },
-    { id: "LON", city: "London", exchange: "LSE", timeZone: "Europe/London", open: "08:00", close: "16:30", proxy: "EWU", indexName: "FTSE 100 (via EWU)" },
-    { id: "TOK", city: "Tokyo", exchange: "TSE", timeZone: "Asia/Tokyo", open: "09:00", close: "15:30", proxy: "EWJ", indexName: "Nikkei 225 (via EWJ)" },
+    { id: "NYC", city: "New York", exchange: "NYSE / Nasdaq", timeZone: "America/New_York", open: "09:30", close: "16:00", proxy: "^GSPC", indexName: "S&P 500" },
+    { id: "LON", city: "London", exchange: "LSE", timeZone: "Europe/London", open: "08:00", close: "16:30", proxy: "^FTSE", indexName: "FTSE 100" },
+    { id: "TOK", city: "Tokyo", exchange: "TSE", timeZone: "Asia/Tokyo", open: "09:00", close: "15:30", proxy: "^N225", indexName: "Nikkei 225" },
   ];
   return base.map((m) => {
     const q = mockQuote(m.proxy);
-    return { ...m, changePct: q.changePct, intraday: q.intraday };
+    return { ...m, changePct: q.changePct, intraday: q.intraday, price: q.price, source: "sample" as const };
   });
 }
 

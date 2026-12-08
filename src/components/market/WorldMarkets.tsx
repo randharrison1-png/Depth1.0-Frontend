@@ -28,7 +28,10 @@ export function WorldMarkets({ markets }: { markets: WorldMarket[] }) {
               {m.city} · {m.exchange}
             </span>
             <div className="flex items-baseline justify-between">
-              <span className="text-xs">{m.indexName}</span>
+              <span className="text-xs">
+                {m.indexName}
+                {m.price !== undefined && <span className="numeric-data ml-2 text-secondary">{m.price.toLocaleString("en-US", { maximumFractionDigits: 2 })}</span>}
+              </span>
               <span className={`numeric-data text-sm ${m.changePct < 0 ? "text-negative" : "text-positive"}`}>
                 {m.changePct >= 0 ? "+" : ""}
                 {m.changePct.toFixed(2)}%

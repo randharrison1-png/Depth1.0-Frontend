@@ -1,9 +1,10 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { Clock } from "@/components/matrix";
 import { ColorModeInit } from "@/components/layout/ColorModeToggle";
 import { MarketStatus } from "@/components/layout/MarketStatus";
 import { Sidebar } from "@/components/layout/Sidebar";
-import { usingSampleData } from "@/lib/data";
+import { backendConnected } from "@/lib/data";
 import { logout } from "../login/actions";
 
 export default function DashboardLayout({ children }: LayoutProps<"/">) {
@@ -14,9 +15,9 @@ export default function DashboardLayout({ children }: LayoutProps<"/">) {
           DEPTH1.0.
         </Link>
         <div className="flex items-center gap-3">
-          {usingSampleData && (
-            <span className="label hidden border border-dashed border-border px-2 py-1 lg:inline" title="DEPTH_API_URL is not set, so pages show sample data">
-              Sample data
+          {!backendConnected && (
+            <span className="label hidden border border-dashed border-border px-2 py-1 lg:inline" title="DEPTH_API_URL is not set, so strategies and funds show N/A">
+              Backend not connected
             </span>
           )}
           <Clock />
@@ -29,7 +30,9 @@ export default function DashboardLayout({ children }: LayoutProps<"/">) {
         </div>
       </header>
       <ColorModeInit />
-      <Sidebar />
+      <Suspense fallback={<nav aria-label="Main" className="hidden md:block md:border-r md:border-border" />}>
+        <Sidebar />
+      </Suspense>
       <main className="min-w-0 pb-20 md:pb-0">{children}</main>
     </div>
   );

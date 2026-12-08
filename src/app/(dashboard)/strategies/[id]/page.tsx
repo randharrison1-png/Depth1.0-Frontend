@@ -1,16 +1,11 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { Gauge, Metric, Panel } from "@/components/matrix";
+import { Gauge, Metric, NotAvailable, Panel } from "@/components/matrix";
 import { DrawdownChart, Histogram, MonthlyReturns } from "@/components/charts/svg";
 import { EquityChart } from "@/components/charts/EquityChart";
 import { StrategyStatusTag } from "@/components/strategy/StatusTag";
-import { getStrategies, getStrategyDetail } from "@/lib/data";
+import { getStrategyDetail } from "@/lib/data";
 import { computeMetrics, dailyReturns, drawdownSeries, monthlyReturns, pct, rollingSharpe, usd } from "@/lib/metrics";
-
-export async function generateStaticParams() {
-  return (await getStrategies()).map((s) => ({ id: s.id }));
-}
 
 export default function StrategyPage({ params }: PageProps<"/strategies/[id]">) {
   return (
@@ -23,7 +18,14 @@ export default function StrategyPage({ params }: PageProps<"/strategies/[id]">) 
 async function StrategyView({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const detail = await getStrategyDetail(id);
-  if (!detail) notFound();
+  if (!detail)
+    return (
+      <div className="p-[var(--grid-gap)]">
+        <Panel title={`Strategy ${id}`}>
+          <NotAvailable what="Strategy data will appear once the Depth1.0 backend is connected." />
+        </Panel>
+      </div>
+    );
   const { strategy: s, equity, trades, positions, log } = detail;
   const m = computeMetrics(equity, trades);
   const values = equity.map((p) => p.equity);
