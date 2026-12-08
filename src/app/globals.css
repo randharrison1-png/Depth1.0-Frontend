@@ -1,0 +1,135 @@
+@import "tailwindcss";
+@import "../styles/tokens.css";
+
+/* Map MATRIX tokens into Tailwind so classes like bg-surface, text-secondary, font-data work. */
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-elevated: var(--surface-elevated);
+  --color-border: var(--border);
+  --color-inactive: var(--inactive);
+  --color-primary: var(--text-primary);
+  --color-secondary: var(--text-secondary);
+  --color-inverted: var(--surface-inverted);
+  --color-on-inverted: var(--text-inverted);
+  --color-signal: var(--signal-red);
+  --color-muted-red: var(--muted-red);
+  --color-positive: var(--positive);
+  --color-negative: var(--negative);
+
+  --font-display: var(--font-display);
+  --font-data: var(--font-data);
+  --font-sans: var(--font-interface);
+  --font-log: var(--font-log);
+
+  /* Zero radius everywhere; only icon controls are round. */
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+  --radius-3xl: 0px;
+}
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    background: var(--background);
+    color: var(--text-primary);
+    font-family: var(--font-interface);
+    font-size: 14px;
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 1px solid var(--text-primary);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--surface-inverted);
+    color: var(--text-inverted);
+  }
+}
+
+@layer components {
+  .panel {
+    background: var(--surface);
+    border: var(--border-width) solid var(--border);
+    padding: var(--space-md);
+  }
+
+  /* Uppercase interface label with increased tracking. */
+  .label {
+    font-family: var(--font-interface);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+  }
+
+  .numeric-data {
+    font-family: var(--font-data);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ticker {
+    font-family: var(--font-data);
+    font-weight: 500;
+    letter-spacing: 0.02em;
+  }
+
+  /* Headline metrics only. Never for tables or paragraphs. */
+  .display-metric {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+
+  .log {
+    font-family: var(--font-log);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Halftone fill for area charts (spec 5.3): uniform dots, never gradients. */
+  .halftone {
+    background-image: radial-gradient(var(--inactive) 1px, transparent 1px);
+    background-size: 4px 4px;
+  }
+
+  .icon-button {
+    border-radius: var(--radius-icon);
+  }
+}
+
+@keyframes matrix-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
+@keyframes matrix-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0.2; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

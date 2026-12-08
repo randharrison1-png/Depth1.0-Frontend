@@ -1,0 +1,57 @@
+/*
+ * MATRIX — Industrial Financial Interface, v1.0
+ * Design tokens. Source of truth: docs/MATRIX-design-system.md (section 11).
+ * Change values here, never hard-code hex values in components.
+ */
+:root {
+  /* Color */
+  --background: #101010;
+  --surface: #171717;
+  --surface-elevated: #222222;
+  --border: #333333;
+  --inactive: #555555;
+  --text-primary: #e8e8e8;
+  --text-secondary: #999999;
+  --text-inverted: #101010;
+  --surface-inverted: #f5f5f5;
+  --signal-red: #e32b2b;
+  --muted-red: #381c1c;
+
+  /* Semantic */
+  --positive: var(--text-primary);
+  --negative: var(--signal-red);
+  --accent: var(--signal-red);
+
+  /* Type (font variables are injected by next/font in layout.tsx) */
+  --font-display: var(--font-doto), monospace;
+  --font-data: var(--font-plex-mono), ui-monospace, monospace;
+  --font-interface: var(--font-space-grotesk), system-ui, sans-serif;
+  --font-log: var(--font-jetbrains-mono), ui-monospace, monospace;
+
+  /* Shape */
+  --radius: 0px;
+  --radius-icon: 50%;
+  --border-width: 1px;
+  --shadow: none;
+
+  /* Spacing: multiples of 4px */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --grid-gap: 8px;
+
+  /* Layout */
+  --sidebar-width: 64px;
+  --header-height: 56px;
+
+  /* Motion: linear only, no springs */
+  --transition-fast: 100ms linear;
+  --transition-normal: 150ms linear;
+}
+
+/* Optional conventional trading colors (spec section 2). Enable with data-color-mode="classic" on <html>. */
+[data-color-mode="classic"] {
+  --positive: #2fbf71;
+}
