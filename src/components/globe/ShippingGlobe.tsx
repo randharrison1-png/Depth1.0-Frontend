@@ -48,7 +48,7 @@ function featureStyle(p: GlobePoint) {
 
 type Geo = { type: string; coordinates: number[][][] | number[][][][] };
 const rawLand = feature(countries110m as unknown as Topology, (countries110m as unknown as Topology).objects.countries) as unknown as {
-  features: { geometry: Geo }[];
+  features: { geometry: Geo; properties: { name: string } }[];
 };
 // Drop degenerate polygons (every point identical); the hex-dot library throws on them.
 const validRing = (ring: number[][]) => new Set(ring.map((p) => `${p[0]},${p[1]}`)).size >= 3;
@@ -61,6 +61,9 @@ const land = {
     })
     .filter((f) => f.geometry.type !== "MultiPolygon" || f.geometry.coordinates.length > 0),
 };
+// Antarctica's main polygon wraps the pole and makes the hex library throw at finer
+// resolutions, so it gets only an outline, no dots.
+const landDots = { features: land.features.filter((f) => f.properties.name !== "Antarctica") };
 
 /**
  * 3D globe in the MATRIX style: dot-matrix land, no atmosphere glow, square ship markers.
@@ -328,12 +331,20 @@ export default function ShippingGlobe({ sim, clock, visibleTypes, selected, onSe
         globeMaterial={globeMaterial}
         onGlobeReady={onReady}
         onGlobeClick={handleClick}
-        hexPolygonsData={land.features}
-        hexPolygonResolution={3}
-        hexPolygonMargin={0.45}
+        onPolygonClick={(_p: object, _e: MouseEvent, c: { lat: number; lng: number }) => handleClick(c)}
+        onHexPolygonClick={(_p: object, _e: MouseEvent, c: { lat: number; lng: number }) => handleClick(c)}
+        hexPolygonsData={landDots.features}
+        hexPolygonResolution={4}
+        hexPolygonMargin={0.55}
         hexPolygonUseDots
-        hexPolygonColor={() => "#3a3a3a"}
+        hexPolygonColor={() => "#4a4a4a"}
         hexPolygonAltitude={0.002}
+        polygonsData={land.features}
+        polygonCapColor={() => "rgba(0,0,0,0)"}
+        polygonSideColor={() => "rgba(0,0,0,0)"}
+        polygonStrokeColor={() => "#4a4a4a"}
+        polygonAltitude={0.003}
+        polygonsTransitionDuration={0}
         pathsData={lanes}
         pathPoints="coords"
         pathPointLat={(p: unknown) => (p as [number, number])[0]}

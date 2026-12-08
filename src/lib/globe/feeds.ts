@@ -413,3 +413,58 @@ export function imageryUrl(id: ImageryId, width = 2048) {
   if (def.daysBack !== null) params.set("TIME", new Date(Date.now() - def.daysBack * 86_400_000).toISOString().slice(0, 10));
   return `https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?${params}`;
 }
+
+// --- 10. Air traffic: adsb.fi open data (keyless, 1 request per second) ----------------
+
+/** Circles of 250 NM around the busiest airspaces. adsb.fi has no global endpoint. */
+const AIR_REGIONS: [number, number][] = [
+  [40.5, -74], [33.5, -84.5], [41.9, -88], [31, -97], [34, -118], [46, -121], [45.5, -73.5], [20, -100],
+  [51.5, -1], [50, 8.5], [45.5, 3], [40.4, -4], [43, 12], [52, 19.5], [41, 29], [55.7, 12.5],
+  [25, 54], [22, 77], [2.5, 103], [22.5, 113.5], [31.2, 121.5], [35.5, 138], [37.5, 127], [-33.9, 151], [-23.5, -46.5],
+];
+
+type AdsbFi = { aircraft?: { hex: string; flight?: string; r?: string; t?: string; desc?: string; ownOp?: string; alt_baro?: number | "ground"; gs?: number; track?: number; lat?: number; lon?: number }[] };
+
+export async function fetchAir(): Promise<LayerPayload> {
+  const seen = new Map<string, GlobePoint>();
+  let failures = 0;
+  let lastError = "";
+  for (const [lat, lon] of AIR_REGIONS) {
+    try {
+      const d = await getJson<AdsbFi>(`https://opendata.adsb.fi/api/v2/lat/${lat}/lon/${lon}/dist/250`, 8000);
+      for (const a of d.aircraft ?? []) {
+        if (a.lat == null || a.lon == null || a.alt_baro === "ground" || seen.has(a.hex)) continue;
+        const alt = typeof a.alt_baro === "number" ? a.alt_baro : 0;
+        seen.set(a.hex, {
+          id: `air-${a.hex}`,
+          layer: "air",
+          lat: a.lat,
+          lng: a.lon,
+          name: (a.flight ?? "").trim() || (a.r ?? a.hex).toUpperCase(),
+          kind: "Aircraft",
+          weight: 0.15,
+          facts: [
+            ["Aircraft", a.desc ?? a.t ?? "n/a"],
+            ["Registration", a.r ?? "n/a"],
+            ["Operator", a.ownOp ?? "n/a"],
+            ["Altitude", `${alt.toLocaleString()} ft`],
+            ["Speed", `${Math.round(a.gs ?? 0)} kn`],
+            ["Track", `${Math.round(a.track ?? 0)}°`],
+          ],
+        });
+      }
+    } catch (e) {
+      failures++;
+      lastError = msg(e);
+    }
+    // Stay under adsb.fi's limit of one request per second.
+    await new Promise((r) => setTimeout(r, 1100));
+  }
+  const points = [...seen.values()];
+  return {
+    points,
+    updated: now(),
+    source: `adsb.fi open data (${AIR_REGIONS.length} busiest airspaces, 250 NM each)`,
+    error: failures ? `${failures} of ${AIR_REGIONS.length} regions failed: ${lastError}` : undefined,
+  };
+}

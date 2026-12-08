@@ -9,39 +9,7 @@ import type { GlobePath, GlobePoint, LayerId, LayerPayload } from "@/lib/globe/t
 export type LayerStatus = { state: "idle" | "loading" | "ok" | "error"; count: number; updated?: string; error?: string; source?: string };
 export type Headline = NonNullable<LayerPayload["headlines"]>[number] & { layer: LayerId };
 
-const SERVER_LAYERS = new Set<LayerId>(["weather", "satellite", "economy", "geopolitics", "labor"]);
-
-/** Aircraft from OpenSky, fetched by the browser (OpenSky refuses most cloud servers). */
-async function fetchAir(signal: AbortSignal): Promise<LayerPayload> {
-  const res = await fetch("https://opensky-network.org/api/states/all", { signal });
-  if (!res.ok) throw new Error(`OpenSky ${res.status}${res.status === 429 ? " (daily anonymous limit reached)" : ""}`);
-  const data = (await res.json()) as { time: number; states: (string | number | boolean | null)[][] | null };
-  const states = (data.states ?? []).filter((s) => s[5] != null && s[6] != null && !s[8]);
-  // Thin to at most 6,000 aircraft so the globe stays smooth.
-  const step = Math.max(1, Math.ceil(states.length / 6000));
-  const points: GlobePoint[] = [];
-  for (let i = 0; i < states.length; i += step) {
-    const s = states[i];
-    const alt = typeof s[7] === "number" ? s[7] : 0;
-    const spd = typeof s[9] === "number" ? s[9] : 0;
-    points.push({
-      id: `air-${s[0]}`,
-      layer: "air",
-      lat: s[6] as number,
-      lng: s[5] as number,
-      name: String(s[1] ?? "").trim() || String(s[0]).toUpperCase(),
-      kind: "Aircraft",
-      weight: 0.15,
-      facts: [
-        ["Registered in", String(s[2] ?? "")],
-        ["Altitude", `${Math.round(alt * 3.281).toLocaleString()} ft`],
-        ["Speed", `${Math.round(spd * 1.944)} kn`],
-        ["Track", `${Math.round((s[10] as number) ?? 0)}°`],
-      ],
-    });
-  }
-  return { points, updated: new Date(data.time * 1000).toISOString(), source: `OpenSky Network (${states.length.toLocaleString()} airborne${step > 1 ? `, showing 1 in ${step}` : ""})` };
-}
+const SERVER_LAYERS = new Set<LayerId>(["weather", "satellite", "economy", "geopolitics", "labor", "air"]);
 
 function shipPoint(s: LiveShip): GlobePoint {
   const ageMin = Math.max(0, Math.round((Date.now() - s.time) / 60_000));
@@ -89,7 +57,7 @@ export function useGlobeLayers(enabled: Set<LayerId>, liveShips: boolean) {
   }, []);
 
   // Live layers: fetch on enable, then on each layer's interval.
-  const liveKey = [...enabled].filter((id) => SERVER_LAYERS.has(id) || id === "air").sort().join(",");
+  const liveKey = [...enabled].filter((id) => SERVER_LAYERS.has(id)).sort().join(",");
   useEffect(() => {
     const ids = (liveKey ? liveKey.split(",") : []) as LayerId[];
     const ctrl = new AbortController();
@@ -98,13 +66,10 @@ export function useGlobeLayers(enabled: Set<LayerId>, liveShips: boolean) {
       const load = async () => {
         setStatus((s) => ({ ...s, [id]: { ...(s[id] ?? { count: 0 }), state: s[id]?.state === "ok" ? "ok" : "loading" } }));
         try {
-          const payload =
-            id === "air"
-              ? await fetchAir(ctrl.signal)
-              : await fetch(`/api/globe/${id}`, { signal: ctrl.signal }).then((r) => {
-                  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-                  return r.json() as Promise<LayerPayload>;
-                });
+          const payload = await fetch(`/api/globe/${id}`, { signal: ctrl.signal }).then((r) => {
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            return r.json() as Promise<LayerPayload>;
+          });
           setPayloads((p) => ({ ...p, [id]: payload }));
           setStatus((s) => ({
             ...s,

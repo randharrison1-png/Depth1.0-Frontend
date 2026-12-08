@@ -1,4 +1,4 @@
-import { fetchEconomy, fetchGeopolitics, fetchLabor, fetchLiveShips, fetchSatellite, fetchWeather, imageryUrl } from "@/lib/globe/feeds";
+import { fetchAir, fetchEconomy, fetchGeopolitics, fetchLabor, fetchLiveShips, fetchSatellite, fetchWeather, imageryUrl } from "@/lib/globe/feeds";
 import { IMAGERY, type ImageryId } from "@/lib/globe/layers";
 
 /**
@@ -12,6 +12,7 @@ const HANDLERS: Record<string, { run: () => Promise<unknown>; maxAge: number }> 
   economy: { run: fetchEconomy, maxAge: 6 * 3600 },
   geopolitics: { run: fetchGeopolitics, maxAge: 900 },
   labor: { run: fetchLabor, maxAge: 900 },
+  air: { run: fetchAir, maxAge: 180 },
 };
 
 export async function GET(request: Request, ctx: RouteContext<"/api/globe/[layer]">) {
