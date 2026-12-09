@@ -468,6 +468,7 @@ export async function fetchAir(): Promise<LayerPayload> {
           name: (a.flight ?? "").trim() || (a.r ?? a.hex).toUpperCase(),
           kind: "Aircraft",
           weight: 0.15,
+          heading: a.track ?? 0,
           facts: [
             ["Aircraft", a.desc ?? a.t ?? "n/a"],
             ["Registration", a.r ?? "n/a"],
