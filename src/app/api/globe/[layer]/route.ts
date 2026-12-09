@@ -6,7 +6,7 @@ import { IMAGERY, type ImageryId } from "@/lib/globe/layers";
  * upstream feeds see one request per interval, however many tabs are open.
  */
 const HANDLERS: Record<string, { run: () => Promise<unknown>; maxAge: number }> = {
-  ships: { run: fetchLiveShips, maxAge: 60 },
+  ships: { run: fetchLiveShips, maxAge: 90 },
   weather: { run: fetchWeather, maxAge: 900 },
   satellite: { run: fetchSatellite, maxAge: 1800 },
   economy: { run: fetchEconomy, maxAge: 6 * 3600 },

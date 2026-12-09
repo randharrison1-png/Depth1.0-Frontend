@@ -1,0 +1,119 @@
+/**
+ * Worldwide live AIS from Open Waters (openwaters.io), which merges AISHub, aisstream,
+ * Norwegian and Finnish government feeds and volunteer receivers. Coverage is from
+ * shore receivers, so ships far offshore are missing.
+ *
+ * Without a token, each request may cover at most 100 square degrees, so we ask for
+ * a set of 10° x 10° boxes over the busiest shipping areas. With OPENWATERS_TOKEN on
+ * the World plan, one request covers the whole globe.
+ */
+import type { LiveShip } from "./feeds";
+
+const BASE = "https://ais.openwaters.io/v1/vessels";
+const UA = "depth1-dashboard/1.0 (private market dashboard)";
+
+/** [minLat, minLon, maxLat, maxLon], each at most 100 square degrees. Baltic is left to Digitraffic. */
+export const OW_BOXES: [number, number, number, number][] = [
+  // Europe and the Mediterranean
+  [48, -6, 58, 4], [50, 4, 60, 14], [35, -12, 45, -2], [30, -6, 40, 4], [35, 4, 45, 14], [31, 14, 41, 24], [30, 24, 40, 34], [40, 28, 47, 42],
+  // Suez, Red Sea, Gulf of Aden, Persian Gulf, Arabian Sea
+  [20, 32, 30, 42], [10, 38, 20, 48], [8, 43, 18, 53], [22, 48, 32, 58], [15, 55, 25, 65],
+  // India, Malacca, Singapore, Indonesia
+  [5, 70, 15, 80], [12, 80, 22, 90], [-2, 95, 8, 105], [0, 103, 10, 113], [-10, 105, 0, 115],
+  // China, Korea, Japan
+  [10, 105, 20, 115], [18, 110, 28, 120], [28, 118, 38, 128], [30, 126, 40, 136], [33, 134, 43, 144],
+  // Australia
+  [-38, 140, -28, 150], [-25, 110, -15, 120],
+  // Americas
+  [24, -98, 31, -84], [5, -85, 15, -75], [15, -75, 25, -65], [30, -82, 40, -72], [38, -77, 45, -63], [30, -125, 40, -115], [40, -128, 50, -118],
+  [-28, -50, -18, -40], [-40, -62, -30, -52],
+  // Africa
+  [0, 0, 10, 10], [-10, 5, 0, 15], [-38, 15, -28, 25], [-35, 25, -25, 35],
+];
+
+type OwFeature = {
+  geometry: { coordinates: [number, number] } | null;
+  properties: {
+    mmsi: number;
+    kind: string;
+    name?: string;
+    imo?: number;
+    type?: number;
+    sog?: number;
+    cog?: number;
+    heading?: number;
+    nav_status?: number;
+    destination?: string;
+    draught?: number;
+    seen: string;
+  };
+};
+
+async function getBox(bbox: string, token: string | undefined): Promise<OwFeature[]> {
+  const headers: Record<string, string> = { "User-Agent": UA, Accept: "application/json" };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(`${BASE}?bbox=${bbox}&kind=vessel`, { headers, signal: AbortSignal.timeout(20000), cache: "no-store" });
+  if (!res.ok) throw new Error(`openwaters ${res.status} ${(await res.text()).slice(0, 80)}`);
+  return ((await res.json()) as { features: OwFeature[] }).features ?? [];
+}
+
+function category(t: number | undefined): LiveShip["category"] | null {
+  if (t === undefined || t === 0) return "other";
+  if (t >= 80 && t <= 89) return "tanker";
+  if (t >= 70 && t <= 79) return "cargo";
+  return null; // fishing, tugs, passenger, pleasure craft and so on
+}
+
+function toShip(f: OwFeature): LiveShip | null {
+  const p = f.properties;
+  if (!f.geometry || p.kind !== "vessel") return null;
+  const cat = category(p.type);
+  if (!cat) return null;
+  const [lng, lat] = f.geometry.coordinates;
+  return {
+    mmsi: String(p.mmsi),
+    name: (p.name || `MMSI ${p.mmsi}`).trim(),
+    imo: p.imo ? String(p.imo) : "",
+    category: cat,
+    shipType: p.type ?? 0,
+    lat,
+    lng,
+    sog: p.sog ?? 0,
+    cog: p.cog ?? p.heading ?? 0,
+    heading: p.heading ?? 511,
+    navStat: p.nav_status ?? 15,
+    destination: (p.destination || "").trim(),
+    draughtM: p.draught ?? null,
+    time: Date.parse(p.seen) || Date.now(),
+  };
+}
+
+export async function fetchOpenWaters(token = process.env.OPENWATERS_TOKEN): Promise<{ ships: LiveShip[]; boxesFailed: number }> {
+  let features: OwFeature[] | null = null;
+  let failed = 0;
+  if (token) {
+    try {
+      features = await getBox("-90,-180,90,180", token);
+    } catch {
+      features = null; // plan without "any area": fall back to boxes
+    }
+  }
+  if (!features) {
+    features = [];
+    // A few requests at a time keeps us well under the 120 requests a minute limit.
+    for (let i = 0; i < OW_BOXES.length; i += 4) {
+      const batch = await Promise.allSettled(OW_BOXES.slice(i, i + 4).map((b) => getBox(b.join(","), token)));
+      for (const r of batch) {
+        if (r.status === "fulfilled") features.push(...r.value);
+        else failed++;
+      }
+    }
+    if (failed === OW_BOXES.length) throw new Error("openwaters: every request failed");
+  }
+  const byMmsi = new Map<string, LiveShip>();
+  for (const f of features) {
+    const s = toShip(f);
+    if (s && (byMmsi.get(s.mmsi)?.time ?? 0) < s.time) byMmsi.set(s.mmsi, s);
+  }
+  return { ships: [...byMmsi.values()], boxesFailed: failed };
+}

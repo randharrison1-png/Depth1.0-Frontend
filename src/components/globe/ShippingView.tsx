@@ -232,7 +232,7 @@ export function ShippingView() {
                 </span>
               </button>
             ))}
-            {live.ships.coverage !== "Worldwide" && (
+            {live.ships.coverage.startsWith("Baltic") && (
               <button
                 onClick={() => setFocus({ lat: 59, lng: 22, altitude: 0.35 })}
                 className="label h-8 cursor-pointer border border-border bg-surface px-2.5 hover:text-primary"

@@ -256,8 +256,8 @@ export default function ShippingGlobe({ ships, visibleCats, selectedShip, onSele
     const g = globeRef.current;
     if (!g) return;
     setGlobeReady(true);
-    // Start over the Baltic, where live AIS coverage is.
-    g.pointOfView({ lat: 50, lng: 20, altitude: 1.8 }, 0);
+    // Start over Europe, Suez and the Gulf, the busiest tanker routes in view.
+    g.pointOfView({ lat: 35, lng: 35, altitude: 2.2 }, 0);
     const controls = g.controls();
     controls.autoRotate = false;
     controls.enableDamping = true;
