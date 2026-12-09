@@ -8,7 +8,7 @@
  * the World plan, one request covers the whole globe.
  */
 import type { LiveShip } from "./feeds";
-import { along, parseEta, resolvePort, routeTo, type Port } from "./routing";
+import { estimate, parseEta } from "./routing";
 
 const BASE = "https://ais.openwaters.io/v1/vessels";
 /** Open Waters keeps about 6 hours of last positions; older ships are dropped. */
@@ -92,52 +92,6 @@ function toShip(f: OwFeature): LiveShip | null {
     draughtM: p.draught ?? null,
     time: Date.parse(p.seen) || Date.now(),
     eta: parseEta(p.eta, Date.now()),
-  };
-}
-
-const portCache = new Map<string, Port | null>();
-function portFor(dest: string) {
-  if (!portCache.has(dest)) {
-    portCache.set(dest, resolvePort(dest));
-    if (portCache.size > 20000) portCache.clear();
-  }
-  return portCache.get(dest)!;
-}
-
-/**
- * Where a ship that left coverage probably is now: along the lanes from its last report
- * toward its destination port, timed by its ETA when that gives a believable speed,
- * otherwise by its last speed. Returns null when there is nothing sound to go on.
- */
-export function estimate(s: LiveShip, now: number): LiveShip | null {
-  if (s.sog < 2 || s.navStat === 1 || s.navStat === 5) return null;
-  const port = portFor(s.destination);
-  if (!port) return null;
-  const route = routeTo([s.lng, s.lat], port.at);
-  if (!route || route.nm < 1) return null;
-  const hours = (now - s.time) / 3600_000;
-  let method: "eta" | "speed" = "speed";
-  let nm = s.sog * hours;
-  if (s.eta && s.eta > s.time) {
-    const impliedKn = route.nm / ((s.eta - s.time) / 3600_000);
-    if (impliedKn >= 3 && impliedKn <= 30) {
-      method = "eta";
-      nm = (route.nm * (now - s.time)) / (s.eta - s.time);
-    }
-  }
-  nm = Math.min(nm, route.nm);
-  const { at, course } = along(route.pts, nm);
-  const arrived = nm >= route.nm;
-  return {
-    ...s,
-    lat: Math.round(at[1] * 1e4) / 1e4,
-    lng: Math.round(at[0] * 1e4) / 1e4,
-    cog: Math.round(course),
-    heading: Math.round(course),
-    sog: arrived ? 0 : s.sog,
-    navStat: arrived ? 5 : s.navStat,
-    time: now,
-    estimated: { lastSeen: s.time, lastLat: s.lat, lastLng: s.lng, port: port.name, portLat: port.at[1], portLng: port.at[0], method },
   };
 }
 

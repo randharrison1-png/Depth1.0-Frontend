@@ -60,21 +60,42 @@ export function useGlobeLayers(enabled: Set<LayerId>) {
     };
   }, [liveKey]);
 
-  // Live AIS, every minute. Each new report is appended to that ship's track.
+  // Live AIS, every minute. Each new report is appended to that ship's track. Ships
+  // that leave coverage while the page is open are kept for a day, placed along the
+  // shipping lanes toward their destination port.
   useEffect(() => {
     const ctrl = new AbortController();
+    const lastReal = new Map<string, LiveShip>();
     const load = async () => {
       try {
         const r = await fetch("/api/globe/ships", { signal: ctrl.signal });
         const d = (await r.json()) as { ships: LiveShip[]; updated: string; coverage: string; source: string; error?: string };
+        const now = Date.now();
+        const present = new Set(d.ships.map((s) => s.mmsi));
+        for (const s of d.ships) if (!s.estimated) lastReal.set(s.mmsi, s);
+        const gone: LiveShip[] = [];
+        const missing = [...lastReal.values()].filter((s) => !present.has(s.mmsi));
+        if (missing.length) {
+          const { estimate } = await import("@/lib/globe/routing");
+          for (const s of missing) {
+            if (now - s.time > 24 * 3600_000) {
+              lastReal.delete(s.mmsi);
+              continue;
+            }
+            const e = estimate(s, now);
+            if (e) gone.push(e);
+          }
+        }
+        const all = gone.length ? [...d.ships, ...gone] : d.ships;
         setShips((prev) => {
           const tracks = new Map(prev.tracks);
-          for (const s of d.ships) {
+          for (const s of all) {
+            if (s.estimated) continue; // tracks hold real reports only
             const t = tracks.get(s.mmsi) ?? [];
             const last = t[t.length - 1];
             if (!last || last[2] !== s.time) tracks.set(s.mmsi, [...t, [s.lat, s.lng, s.time] as [number, number, number]].slice(-TRACK_POINTS));
           }
-          return { ships: d.ships, coverage: d.coverage, updated: d.updated, error: d.error, source: d.source, tracks };
+          return { ships: all, coverage: d.coverage, updated: d.updated, error: d.error, source: d.source, tracks };
         });
       } catch (e) {
         if (!ctrl.signal.aborted) setShips((s) => ({ ...s, error: e instanceof Error ? e.message : String(e) }));

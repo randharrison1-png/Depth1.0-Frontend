@@ -12,7 +12,7 @@ import type { GlobePoint } from "@/lib/globe/types";
 import { colors } from "@/lib/theme";
 import { GLYPH_INDEX, makeFeatureMaterial } from "./featurePoints";
 import { ICON_INDEX, iconFor, makeIconMaterial } from "./icons";
-import { makeLandDots, makeOutlines, type LandFeature } from "./landLayer";
+import { makeLandDots, makeLanes, makeOutlines, type LandFeature } from "./landLayer";
 import { deadReckon, destination, drawHeading, makeShipMaterial, shipSize } from "./shipMarkers";
 
 export type ShipCategory = LiveShip["category"];
@@ -32,6 +32,8 @@ type Props = {
   /** Satellite image URL draped over the globe, or null. */
   backdrop: string | null;
   focus: { lat: number; lng: number; altitude?: number } | null;
+  /** Draw the main shipping lanes. */
+  showLanes: boolean;
 };
 
 // Stable accessors: new functions on every render would make react-globe.gl rebuild the layer.
@@ -79,7 +81,20 @@ const land = {
 /** Below this camera altitude the dot grid gives way to detailed 1:50m coastlines. */
 const CLOSE_ALT = 0.3;
 
-type Land = { group: THREE.Group; dots: THREE.Points | null; coarse: THREE.LineSegments | null; fine: THREE.LineSegments | null; fineRequested: boolean };
+type Land = {
+  group: THREE.Group;
+  dots: THREE.Points | null;
+  coarse: THREE.LineSegments | null;
+  fine: THREE.LineSegments | null;
+  fineRequested: boolean;
+  lanes: THREE.LineSegments | null;
+  lanesRequested: boolean;
+  showLanes: boolean;
+};
+
+function setShowLanes(land_: Land, on: boolean) {
+  land_.showLanes = on;
+}
 
 /** Builds the land on first use, and shows dots and outlines to suit the zoom. */
 function frameLand(land_: Land, g: GlobeMethods, alt: number, height: number) {
@@ -90,6 +105,14 @@ function frameLand(land_: Land, g: GlobeMethods, alt: number, height: number) {
     land_.group.add(land_.dots, land_.coarse);
   }
   const close = alt < CLOSE_ALT;
+  if (land_.showLanes && !land_.lanesRequested) {
+    land_.lanesRequested = true;
+    import("@/lib/globe/data/marnet.json").then((m) => {
+      land_.lanes = makeLanes((m.default ?? m) as unknown as [number, number][][], coords, "#3a3a3a");
+      land_.group.add(land_.lanes);
+    });
+  }
+  if (land_.lanes) land_.lanes.visible = land_.showLanes;
   if (alt < CLOSE_ALT * 1.7 && !land_.fineRequested) {
     land_.fineRequested = true;
     import("world-atlas/countries-50m.json").then((m) => {
@@ -298,7 +321,7 @@ function ringMarker(size: number) {
  * 3D globe in the MATRIX style: dot-matrix land with country outlines, no atmosphere glow.
  * Live AIS ships are one THREE.Points object (one draw call) moved every frame.
  */
-export default function ShippingGlobe({ ships, visibleCats, selectedShip, onSelectShip, features, selectedFeature, onSelectFeature, paths, backdrop, focus }: Props) {
+export default function ShippingGlobe({ ships, visibleCats, selectedShip, onSelectShip, features, selectedFeature, onSelectFeature, paths, backdrop, focus, showLanes }: Props) {
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 800, h: 600 });
@@ -322,7 +345,7 @@ export default function ShippingGlobe({ ships, visibleCats, selectedShip, onSele
     featurePts.raycast = () => {};
     featurePts.renderOrder = 2;
     const landGroup = new THREE.Group();
-    const land_: Land = { group: landGroup, dots: null, coarse: null, fine: null, fineRequested: false };
+    const land_: Land = { group: landGroup, dots: null, coarse: null, fine: null, fineRequested: false, lanes: null, lanesRequested: false, showLanes: true };
     return { shipPts, featurePts, shipSel: ringMarker(16), featureSel: ringMarker(18), land: land_ };
   }, []);
 
@@ -336,6 +359,9 @@ export default function ShippingGlobe({ ships, visibleCats, selectedShip, onSele
     liveRef.current = { ...liveRef.current, visible: visibleCats, selected: selectedShip };
   }, [visibleCats, selectedShip]);
 
+  useEffect(() => {
+    setShowLanes(scene.land, showLanes);
+  }, [scene, showLanes]);
   const featuresRef = useRef<GlobePoint[]>([]);
   const heightRef = useRef(600);
   useEffect(() => {
