@@ -6,7 +6,17 @@ import type { LayerId } from "@/lib/globe/types";
 import type { LayerStatus } from "./useGlobeLayers";
 
 const MODE_TAG = { live: "LIVE", imagery: "SAT" } as const;
-const GLYPH_CHAR = { square: "■", ring: "○", cross: "+", diamond: "◆", triangle: "▲", dot: "●" } as const;
+// Text-style symbols (U+FE0E stops them turning into colour emoji) that echo the globe icons.
+const LAYER_CHAR: Record<LayerId, string> = {
+  ships: "▲",
+  weather: "☁\uFE0E",
+  drought: "◌",
+  geopolitics: "⚠\uFE0E",
+  air: "✈\uFE0E",
+  economy: "▮",
+  satellite: "✹",
+  labor: "⚙\uFE0E",
+};
 
 type Props = {
   enabled: Set<LayerId>;
@@ -52,7 +62,7 @@ export function LayerPanel({ enabled, onToggle, status, backdrop, onBackdrop }: 
                         {on ? "✓" : ""}
                       </span>
                       <span className="w-3 shrink-0 text-center text-[10px]" style={{ color: l.tone }} aria-hidden>
-                        {GLYPH_CHAR[l.glyph]}
+                        {LAYER_CHAR[l.id]}
                       </span>
                       <span className="truncate">{l.name}</span>
                     </button>
@@ -94,7 +104,7 @@ export function LayerPanel({ enabled, onToggle, status, backdrop, onBackdrop }: 
               );
             })}
           </ul>
-          <p className="shrink-0 px-2.5 py-1.5 text-[10px] text-secondary">LIVE = free live feed · SAT = NASA satellite image. Red = hazard or disruption.</p>
+          <p className="shrink-0 px-2.5 py-1.5 text-[10px] text-secondary">LIVE = free live feed · SAT = NASA satellite image. Red = hazard or disruption. Icons: plane, storm, flood, volcano, fire, quake, thermometer (weather site), warning (news), gear (strike), bars (economy). Hover a marker for its name, click for details.</p>
         </>
       )}
     </div>

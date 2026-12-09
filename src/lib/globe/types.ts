@@ -20,6 +20,8 @@ export type GlobePoint = {
   /** Key/value rows for the inspector panel. */
   facts?: [string, string][];
   url?: string;
+  /** Direction of travel in degrees, for moving things such as aircraft. */
+  heading?: number;
 };
 
 /** What a live layer endpoint returns. */

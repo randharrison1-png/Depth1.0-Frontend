@@ -11,7 +11,8 @@ import { LAYER_BY_ID } from "@/lib/globe/layers";
 import type { GlobePoint } from "@/lib/globe/types";
 import { colors } from "@/lib/theme";
 import { GLYPH_INDEX, makeFeatureMaterial } from "./featurePoints";
-import { makeLandDots, makeOutlines, type LandFeature } from "./landLayer";
+import { ICON_INDEX, iconFor, makeIconMaterial } from "./icons";
+import { makeLandDots, makeLanes, makeOutlines, type LandFeature } from "./landLayer";
 import { deadReckon, destination, drawHeading, makeShipMaterial, shipSize } from "./shipMarkers";
 
 export type ShipCategory = LiveShip["category"];
@@ -31,6 +32,8 @@ type Props = {
   /** Satellite image URL draped over the globe, or null. */
   backdrop: string | null;
   focus: { lat: number; lng: number; altitude?: number } | null;
+  /** Draw the main shipping lanes. */
+  showLanes: boolean;
 };
 
 // Stable accessors: new functions on every render would make react-globe.gl rebuild the layer.
@@ -41,15 +44,23 @@ const pathDash = (d: object) => ((d as GlobePathLine).dash ? 0.02 : 1);
 const pathGap = (d: object) => ((d as GlobePathLine).dash ? 0.015 : 0);
 
 export const SHIP_TONE: Record<ShipCategory, string> = { tanker: "#F5F5F5", cargo: "#9A9A9A", other: "#5E5E5E" };
-const RED = new THREE.Color(colors.signalRed);
+/** Raw sRGB triple: our shaders write colours straight out, with no colour-space conversion. */
+function rgb(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16);
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
 
 function featureStyle(p: GlobePoint) {
   const def = LAYER_BY_ID[p.layer];
-  const color = p.alert ? RED : new THREE.Color(def.tone);
+  const color = rgb(p.alert ? colors.signalRed : def.tone);
   const w = p.weight ?? 0.5;
-  const base = p.layer === "air" ? 2.5 : p.layer === "satellite" && p.kind.startsWith("Wildfire") ? 2.5 + 3 * w : 6 + 8 * w;
-  return { color, glyph: GLYPH_INDEX[def.glyph], size: base };
+  const icon = iconFor(p);
+  const size = icon === "plane" ? 11 : icon === "fire" ? 9 + 4 * w : 15 + 7 * w;
+  return { color, icon: ICON_INDEX[icon], size };
 }
+
+/** Marker height above the globe: aircraft fly a little higher. */
+const featureAlt = (p: GlobePoint) => (p.layer === "air" ? 0.02 : 0.005);
 
 type Geo = { type: string; coordinates: number[][][] | number[][][][] };
 const rawLand = feature(countries110m as unknown as Topology, (countries110m as unknown as Topology).objects.countries) as unknown as {
@@ -70,7 +81,20 @@ const land = {
 /** Below this camera altitude the dot grid gives way to detailed 1:50m coastlines. */
 const CLOSE_ALT = 0.3;
 
-type Land = { group: THREE.Group; dots: THREE.Points | null; coarse: THREE.LineSegments | null; fine: THREE.LineSegments | null; fineRequested: boolean };
+type Land = {
+  group: THREE.Group;
+  dots: THREE.Points | null;
+  coarse: THREE.LineSegments | null;
+  fine: THREE.LineSegments | null;
+  fineRequested: boolean;
+  lanes: THREE.LineSegments | null;
+  lanesRequested: boolean;
+  showLanes: boolean;
+};
+
+function setShowLanes(land_: Land, on: boolean) {
+  land_.showLanes = on;
+}
 
 /** Builds the land on first use, and shows dots and outlines to suit the zoom. */
 function frameLand(land_: Land, g: GlobeMethods, alt: number, height: number) {
@@ -81,6 +105,14 @@ function frameLand(land_: Land, g: GlobeMethods, alt: number, height: number) {
     land_.group.add(land_.dots, land_.coarse);
   }
   const close = alt < CLOSE_ALT;
+  if (land_.showLanes && !land_.lanesRequested) {
+    land_.lanesRequested = true;
+    import("@/lib/globe/data/marnet.json").then((m) => {
+      land_.lanes = makeLanes((m.default ?? m) as unknown as [number, number][][], coords, "#3a3a3a");
+      land_.group.add(land_.lanes);
+    });
+  }
+  if (land_.lanes) land_.lanes.visible = land_.showLanes;
   if (alt < CLOSE_ALT * 1.7 && !land_.fineRequested) {
     land_.fineRequested = true;
     import("world-atlas/countries-50m.json").then((m) => {
@@ -104,21 +136,47 @@ function writeFeatures(obj: THREE.Points, features: GlobePoint[], g: GlobeMethod
   const pos = new Float32Array(n * 3);
   const col = new Float32Array(n * 3);
   const size = new Float32Array(n);
-  const glyph = new Float32Array(n);
+  const icon = new Float32Array(n);
   features.forEach((p, i) => {
     const st = featureStyle(p);
-    const c = g.getCoords(p.lat, p.lng, p.layer === "air" ? 0.02 : 0.005);
+    const c = g.getCoords(p.lat, p.lng, featureAlt(p));
     pos.set([c.x, c.y, c.z], i * 3);
-    col.set([st.color.r, st.color.g, st.color.b], i * 3);
+    col.set(st.color, i * 3);
     size[i] = st.size;
-    glyph[i] = st.glyph;
+    icon[i] = st.icon;
   });
   const geom = obj.geometry;
   geom.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   geom.setAttribute("color", new THREE.BufferAttribute(col, 3));
   geom.setAttribute("size", new THREE.BufferAttribute(size, 1));
-  geom.setAttribute("glyph", new THREE.BufferAttribute(glyph, 1));
+  geom.setAttribute("icon", new THREE.BufferAttribute(icon, 1));
+  geom.setAttribute("angle", new THREE.BufferAttribute(new Float32Array(n), 1));
   geom.computeBoundingSphere();
+  lastFeatureFrame.delete(obj);
+}
+
+const lastFeatureFrame = new WeakMap<THREE.Points, number>();
+
+/** Turns aircraft icons to their track as seen on screen, a few times a second. */
+function frameFeatures(obj: THREE.Points, features: GlobePoint[], g: GlobeMethods) {
+  const ang = obj.geometry.getAttribute("angle") as THREE.BufferAttribute | undefined;
+  if (!ang || ang.count !== features.length) return;
+  const now = performance.now();
+  if (now - (lastFeatureFrame.get(obj) ?? 0) < 200) return;
+  lastFeatureFrame.set(obj, now);
+  const cam = g.camera().position;
+  const camLen = cam.length();
+  features.forEach((p, i) => {
+    if (p.heading === undefined) return;
+    const alt = featureAlt(p);
+    const c = g.getCoords(p.lat, p.lng, alt);
+    if ((c.x * cam.x + c.y * cam.y + c.z * cam.z) / (Math.hypot(c.x, c.y, c.z) * camLen) < 0.2) return;
+    const [lat2, lng2] = destination(p.lat, p.lng, p.heading, 5);
+    const a = g.getScreenCoords(p.lat, p.lng, alt);
+    const b = g.getScreenCoords(lat2, lng2, alt);
+    ang.setX(i, Math.atan2(b.x - a.x, -(b.y - a.y)));
+  });
+  ang.needsUpdate = true;
 }
 
 /** Rebuilds the ship buffers when the ship list changes; positions are filled per frame. */
@@ -127,8 +185,7 @@ function writeShipAttributes(obj: THREE.Points, ships: LiveShip[]) {
   const col = new Float32Array(n * 3);
   const kind = new Float32Array(n);
   ships.forEach((s, i) => {
-    const c = new THREE.Color(SHIP_TONE[s.category]);
-    col.set([c.r, c.g, c.b], i * 3);
+    col.set(rgb(SHIP_TONE[s.category]), i * 3);
     kind[i] = s.category === "tanker" ? 0 : s.category === "cargo" ? 1 : 2;
   });
   const geom = obj.geometry;
@@ -141,6 +198,38 @@ function writeShipAttributes(obj: THREE.Points, ships: LiveShip[]) {
 type Live = { ships: LiveShip[]; lat: Float32Array; lng: Float32Array; visible: Set<ShipCategory>; selected: string | null };
 
 const lastFrame = new WeakMap<THREE.Points, { t: number; key: string; n: number }>();
+
+type Hit = { kind: "ship"; ship: LiveShip } | { kind: "feature"; feature: GlobePoint };
+
+/** The ship or layer marker drawn nearest to a screen point, within a finger-sized radius. */
+function pickNearest(g: GlobeMethods, live: Live, features: GlobePoint[], x: number, y: number): Hit | null {
+  const cam = g.camera().position;
+  const alt = g.pointOfView().altitude;
+  const shipR = Math.max(12, shipSize(alt) / 2 + 6);
+  let best: Hit | null = null;
+  let bestD = Infinity;
+  const consider = (lat: number, lng: number, alt0: number, radius: number, hit: () => Hit, weight = 1) => {
+    const c = g.getCoords(lat, lng, alt0);
+    // Skip points on the far side of the globe.
+    if (c.x * cam.x + c.y * cam.y + c.z * cam.z < 100 * 100) return;
+    const sc = g.getScreenCoords(lat, lng, alt0);
+    const d = Math.hypot(sc.x - x, sc.y - y) * weight;
+    if (d <= radius && d < bestD) {
+      bestD = d;
+      best = hit();
+    }
+  };
+  live.ships.forEach((s, i) => {
+    if (!live.visible.has(s.category)) return;
+    consider(live.lat[i] || s.lat, live.lng[i] || s.lng, 0.004, shipR, () => ({ kind: "ship", ship: s }));
+  });
+  for (const p of features) {
+    const st = featureStyle(p);
+    // Layer markers win ties against ships under them.
+    consider(p.lat, p.lng, featureAlt(p), Math.max(12, st.size / 2 + 6), () => ({ kind: "feature", feature: p }), 0.8);
+  }
+  return best;
+}
 
 /** Moves every ship to its dead-reckoned position and, up close, turns it to its heading. */
 function frameShips(obj: THREE.Points, sel: THREE.Points, live: Live, g: GlobeMethods, alt: number) {
@@ -186,11 +275,12 @@ function frameShips(obj: THREE.Points, sel: THREE.Points, live: Live, g: GlobeMe
   ang.needsUpdate = true;
   sel.visible = selIdx >= 0;
   if (selIdx >= 0) {
-    const c = g.getCoords(live.lat[selIdx], live.lng[selIdx], 0.006);
+    // Same height as the ship, so the ring sits on it from any viewing angle.
+    const c = g.getCoords(live.lat[selIdx], live.lng[selIdx], 0.004);
     const sp = sel.geometry.getAttribute("position") as THREE.BufferAttribute;
     sp.setXYZ(0, c.x, c.y, c.z);
     sp.needsUpdate = true;
-    (sel.geometry.getAttribute("size") as THREE.BufferAttribute).setX(0, Math.max(14, size * 1.6));
+    (sel.geometry.getAttribute("size") as THREE.BufferAttribute).setX(0, Math.max(16, size * 2.2));
     sel.geometry.getAttribute("size").needsUpdate = true;
   }
 }
@@ -217,7 +307,10 @@ function ringMarker(size: number) {
   geom.setAttribute("color", new THREE.BufferAttribute(new Float32Array([0.96, 0.96, 0.96]), 3));
   geom.setAttribute("size", new THREE.BufferAttribute(new Float32Array([size]), 1));
   geom.setAttribute("glyph", new THREE.BufferAttribute(new Float32Array([GLYPH_INDEX.ring]), 1));
-  const pts = new THREE.Points(geom, makeFeatureMaterial());
+  const mat = makeFeatureMaterial();
+  mat.depthTest = false; // always drawn on top of the thing it marks
+  const pts = new THREE.Points(geom, mat);
+  pts.raycast = () => {};
   pts.frustumCulled = false;
   pts.renderOrder = 3;
   pts.visible = false;
@@ -228,7 +321,7 @@ function ringMarker(size: number) {
  * 3D globe in the MATRIX style: dot-matrix land with country outlines, no atmosphere glow.
  * Live AIS ships are one THREE.Points object (one draw call) moved every frame.
  */
-export default function ShippingGlobe({ ships, visibleCats, selectedShip, onSelectShip, features, selectedFeature, onSelectFeature, paths, backdrop, focus }: Props) {
+export default function ShippingGlobe({ ships, visibleCats, selectedShip, onSelectShip, features, selectedFeature, onSelectFeature, paths, backdrop, focus, showLanes }: Props) {
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 800, h: 600 });
@@ -247,12 +340,12 @@ export default function ShippingGlobe({ ships, visibleCats, selectedShip, onSele
     shipPts.frustumCulled = false;
     shipPts.raycast = () => {}; // ships are picked by onGlobeClick, not by raycasting thousands of points
     shipPts.renderOrder = 2;
-    const featurePts = new THREE.Points(new THREE.BufferGeometry(), makeFeatureMaterial());
+    const featurePts = new THREE.Points(new THREE.BufferGeometry(), makeIconMaterial());
     featurePts.frustumCulled = false;
     featurePts.raycast = () => {};
     featurePts.renderOrder = 2;
     const landGroup = new THREE.Group();
-    const land_: Land = { group: landGroup, dots: null, coarse: null, fine: null, fineRequested: false };
+    const land_: Land = { group: landGroup, dots: null, coarse: null, fine: null, fineRequested: false, lanes: null, lanesRequested: false, showLanes: true };
     return { shipPts, featurePts, shipSel: ringMarker(16), featureSel: ringMarker(18), land: land_ };
   }, []);
 
@@ -266,6 +359,10 @@ export default function ShippingGlobe({ ships, visibleCats, selectedShip, onSele
     liveRef.current = { ...liveRef.current, visible: visibleCats, selected: selectedShip };
   }, [visibleCats, selectedShip]);
 
+  useEffect(() => {
+    setShowLanes(scene.land, showLanes);
+  }, [scene, showLanes]);
+  const featuresRef = useRef<GlobePoint[]>([]);
   const heightRef = useRef(600);
   useEffect(() => {
     heightRef.current = size.h;
@@ -279,6 +376,7 @@ export default function ShippingGlobe({ ships, visibleCats, selectedShip, onSele
         const alt = g.pointOfView().altitude;
         frameLand(scene.land, g, alt, heightRef.current);
         frameShips(scene.shipPts, scene.shipSel, liveRef.current, g, alt);
+        frameFeatures(scene.featurePts, featuresRef.current, g);
       }
       raf = requestAnimationFrame(frame);
     };
@@ -288,13 +386,16 @@ export default function ShippingGlobe({ ships, visibleCats, selectedShip, onSele
 
   useEffect(() => {
     const g = globeRef.current;
-    if (g && globeReady) writeFeatures(scene.featurePts, features, g);
+    if (g && globeReady) {
+      writeFeatures(scene.featurePts, features, g);
+      featuresRef.current = features;
+    }
   }, [features, scene, globeReady]);
 
   useEffect(() => {
     const g = globeRef.current;
     if (!g) return;
-    placeMarker(scene.featureSel, selectedFeature ? g.getCoords(selectedFeature.lat, selectedFeature.lng, 0.008) : null);
+    placeMarker(scene.featureSel, selectedFeature ? g.getCoords(selectedFeature.lat, selectedFeature.lng, featureAlt(selectedFeature)) : null);
   }, [selectedFeature, scene, globeReady]);
 
   const layer = useMemo(() => [{ id: "land" }, { id: "ships" }, { id: "shipSel" }, { id: "features" }, { id: "featureSel" }], []);
@@ -340,44 +441,44 @@ export default function ShippingGlobe({ ships, visibleCats, selectedShip, onSele
   }, [backdrop, globeMaterial]);
   const backdropState = !backdrop ? "none" : loaded?.url !== backdrop ? "loading" : loaded.ok ? "ok" : "error";
 
-  // Pick the nearest ship or layer marker to a click.
-  const handleClick = ({ lat, lng }: { lat: number; lng: number }) => {
-    const alt = globeRef.current?.pointOfView().altitude ?? 2;
-    const maxDeg = Math.max(0.01, 1.2 * alt);
-    const dist = (la: number, ln: number) => {
-      let dLng = Math.abs(ln - lng);
-      if (dLng > 180) dLng = 360 - dLng;
-      return Math.hypot(la - lat, dLng * Math.cos((lat * Math.PI) / 180));
-    };
-    const live = liveRef.current;
-    let best: string | null = null;
-    let bestD = Infinity;
-    live.ships.forEach((s, i) => {
-      if (!live.visible.has(s.category)) return;
-      const d = dist(live.lat[i] || s.lat, live.lng[i] || s.lng);
-      if (d < bestD) {
-        bestD = d;
-        best = s.mmsi;
-      }
-    });
-    let bestF: GlobePoint | null = null;
-    let bestFD = Infinity;
-    for (const p of features) {
-      const d = dist(p.lat, p.lng) * (p.layer === "air" ? 1.3 : 0.8);
-      if (d < bestFD) {
-        bestFD = d;
-        bestF = p;
-      }
-    }
-    if (bestF && bestFD <= maxDeg && bestFD < bestD) {
-      onSelectShip(null);
-      onSelectFeature(bestF);
-    } else {
+  // Picking happens in screen pixels, so a click lands on what you see at any zoom.
+  const pickAt = (x: number, y: number) => {
+    const g = globeRef.current;
+    return g ? pickNearest(g, liveRef.current, features, x, y) : null;
+  };
+  const [hover, setHover] = useState<{ x: number; y: number; label: string } | null>(null);
+  const down = useRef<{ x: number; y: number; t: number } | null>(null);
+  const lastHover = useRef(0);
+  const local = (e: React.PointerEvent) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  const onPointerDown = (e: React.PointerEvent) => {
+    down.current = { ...local(e), t: e.timeStamp };
+  };
+  const onPointerUp = (e: React.PointerEvent) => {
+    const d = down.current;
+    down.current = null;
+    if (!d) return;
+    const p = local(e);
+    // A drag rotates the globe; only a short, still press counts as a click.
+    if (Math.hypot(p.x - d.x, p.y - d.y) > 6 || e.timeStamp - d.t > 600) return;
+    const hit = pickAt(p.x, p.y);
+    if (hit?.kind === "ship") {
       onSelectFeature(null);
-      onSelectShip(bestD <= maxDeg ? best : null);
+      onSelectShip(hit.ship.mmsi);
+    } else if (hit?.kind === "feature") {
+      onSelectShip(null);
+      onSelectFeature(hit.feature);
     }
   };
-  const onLayerClick = (_o: object, _e: MouseEvent, c: { lat: number; lng: number }) => handleClick(c);
+  const onPointerMove = (e: React.PointerEvent) => {
+    if (down.current || e.timeStamp - lastHover.current < 80) return;
+    lastHover.current = e.timeStamp;
+    const p = local(e);
+    const hit = pickAt(p.x, p.y);
+    setHover(hit ? { ...p, label: hit.kind === "ship" ? hit.ship.name : hit.feature.name } : null);
+  };
 
   const threeObject = useMemo(
     () => (d: object) => {
@@ -388,7 +489,14 @@ export default function ShippingGlobe({ ships, visibleCats, selectedShip, onSele
   );
 
   return (
-    <div ref={wrapRef} className="absolute inset-0">
+    <div
+      ref={wrapRef}
+      className={`absolute inset-0 ${hover ? "cursor-pointer" : ""}`}
+      onPointerDown={onPointerDown}
+      onPointerUp={onPointerUp}
+      onPointerMove={onPointerMove}
+      onPointerLeave={() => setHover(null)}
+    >
       <Globe
         ref={globeRef}
         width={size.w}
@@ -398,8 +506,7 @@ export default function ShippingGlobe({ ships, visibleCats, selectedShip, onSele
         showGraticules
         globeMaterial={globeMaterial}
         onGlobeReady={onReady}
-        onGlobeClick={handleClick}
-        onPathClick={onLayerClick}
+        enablePointerInteraction={false}
         pathsData={paths}
         pathPoints="coords"
         pathPointLat={pathLat}
@@ -413,6 +520,11 @@ export default function ShippingGlobe({ ships, visibleCats, selectedShip, onSele
         customLayerData={layer}
         customThreeObject={threeObject}
       />
+      {hover && (
+        <p className="label pointer-events-none absolute z-10 border border-border bg-background px-2 py-1 text-primary!" style={{ left: hover.x + 14, top: hover.y + 10 }}>
+          {hover.label}
+        </p>
+      )}
       {backdropState === "loading" && <p className="label pointer-events-none absolute bottom-9 left-3">Loading satellite image</p>}
       {backdropState === "error" && <p className="label pointer-events-none absolute bottom-9 left-3 text-signal">Satellite image unavailable right now</p>}
     </div>

@@ -38,8 +38,15 @@ export type LiveShip = {
   navStat: number;
   destination: string;
   draughtM: number | null;
-  /** Epoch ms of the position report. */
+  /** Epoch ms of the position report (or of the estimate, for estimated ships). */
   time: number;
+  /** Broadcast ETA at the destination, epoch ms, when known. */
+  eta?: number | null;
+  /**
+   * Set when the ship has left receiver coverage and its position is estimated along
+   * the shipping lanes from its last report toward its destination port.
+   */
+  estimated?: { lastSeen: number; lastLat: number; lastLng: number; port: string; portLat: number; portLng: number; method: "eta" | "speed" };
 };
 
 type DtLocations = {
@@ -468,6 +475,7 @@ export async function fetchAir(): Promise<LayerPayload> {
           name: (a.flight ?? "").trim() || (a.r ?? a.hex).toUpperCase(),
           kind: "Aircraft",
           weight: 0.15,
+          heading: a.track ?? 0,
           facts: [
             ["Aircraft", a.desc ?? a.t ?? "n/a"],
             ["Registration", a.r ?? "n/a"],

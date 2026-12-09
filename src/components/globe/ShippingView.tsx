@@ -70,6 +70,7 @@ export function ShippingView() {
     altitude?: number;
   } | null>(null);
   const [query, setQuery] = useState("");
+  const [lanes, setLanes] = useState(true);
   const [tick, setTick] = useState(0);
   const live = useGlobeLayers(layers);
   const { ships, tracks } = live.ships;
@@ -109,6 +110,24 @@ export function ShippingView() {
   const now = tick || (ship ? ship.time : 0);
   const projected = ship ? deadReckon(ship, now) : null;
 
+  // Selected ship's way to its destination port along the shipping lanes.
+  const [route, setRoute] = useState<{ mmsi: string; time: number; port: string; nm: number; coords: [number, number][] } | null>(null);
+  useEffect(() => {
+    if (!ship?.destination) return;
+    let cancelled = false;
+    import("@/lib/globe/routing").then(({ portFor, routeTo }) => {
+      if (cancelled) return;
+      const port = portFor(ship.destination);
+      const from: [number, number] = ship.estimated ? [ship.estimated.lastLng, ship.estimated.lastLat] : [ship.lng, ship.lat];
+      const r = port ? routeTo(from, port.at) : null;
+      setRoute(r && port ? { mmsi: ship.mmsi, time: ship.time, port: port.name, nm: r.nm, coords: r.pts.map(([ln, la]) => [la, ln] as [number, number]) } : null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [ship]);
+  const shipRoute = route && ship && route.mmsi === ship.mmsi ? route : null;
+
   // Selected ship: track from reports seen this visit, then 30 minutes ahead on its course.
   const paths = useMemo<GlobePathLine[]>(() => {
     if (!ship || !projected) return [];
@@ -116,6 +135,13 @@ export function ShippingView() {
       ([la, ln]) => [la, ln] as [number, number],
     );
     const out: GlobePathLine[] = [];
+    if (shipRoute)
+      out.push({
+        id: "route",
+        coords: shipRoute.coords,
+        color: "rgba(120,120,120,0.9)",
+        dash: true,
+      });
     if (track.length)
       out.push({
         id: "track",
@@ -141,8 +167,9 @@ export function ShippingView() {
       });
     }
     return out;
-  }, [ship, tracks, projected, now]);
+  }, [ship, tracks, projected, now, shipRoute]);
 
+  const estimatedCount = useMemo(() => ships.filter((s) => s.estimated).length, [ships]);
   const counts = useMemo(() => {
     const m = { tanker: 0, cargo: 0, other: 0 } as Record<ShipCategory, number>;
     ships.forEach((s) => m[s.category]++);
@@ -201,6 +228,7 @@ export function ShippingView() {
           paths={paths}
           backdrop={backdrop ? `/api/globe/imagery?id=${backdrop}` : null}
           focus={focus}
+          showLanes={lanes}
         />
 
         <div className="pointer-events-none absolute inset-x-0 top-0 bottom-10 flex flex-col gap-2 p-3">
@@ -232,6 +260,14 @@ export function ShippingView() {
                 </span>
               </button>
             ))}
+            <button
+              onClick={() => setLanes((v) => !v)}
+              aria-pressed={lanes}
+              className={`label flex h-8 cursor-pointer items-center gap-2 border px-2.5 ${lanes ? "border-border bg-surface text-primary!" : "border-border bg-background opacity-50"}`}
+            >
+              <span className="h-px w-3 bg-[#7a7a7a]" aria-hidden />
+              Lanes
+            </button>
             {live.ships.coverage.startsWith("Baltic") && (
               <button
                 onClick={() => setFocus({ lat: 59, lng: 22, altitude: 0.35 })}
@@ -252,7 +288,7 @@ export function ShippingView() {
         <p className="label pointer-events-none absolute bottom-3 left-3 max-w-[75%]">
           {live.ships.error
             ? `Live AIS unavailable: ${live.ships.error}`
-            : `${ships.length} ships live · ${live.ships.coverage || "Baltic Sea"} · positions projected between reports from course and speed · zoom in to see hulls`}
+            : `${(ships.length - estimatedCount).toLocaleString()} ships live${estimatedCount ? ` · ${estimatedCount.toLocaleString()} out of range, placed along lanes by ETA` : ""} · ${live.ships.coverage || "Baltic Sea"} · hover for names, click for details`}
         </p>
       </div>
 
@@ -328,16 +364,38 @@ export function ShippingView() {
                     ["Status", NAV_STATUS[ship.navStat] ?? "Unknown"],
                     ["MMSI", ship.mmsi],
                     ["IMO", ship.imo || "n/a"],
-                    ["Destination", ship.destination || "n/a"],
+                    [
+                      "Destination",
+                      shipRoute ? `${ship.destination} · ${shipRoute.port}` : ship.destination || "n/a",
+                    ],
+                    [
+                      "ETA",
+                      ship.eta ? `${new Date(ship.eta).toISOString().slice(5, 16).replace("T", " ")} UTC` : "n/a",
+                    ],
+                    [
+                      "To port by lanes",
+                      shipRoute ? `${Math.round(shipRoute.nm).toLocaleString()} NM` : "n/a",
+                    ],
                     [
                       "Draught",
                       ship.draughtM ? `${ship.draughtM.toFixed(1)} m` : "n/a",
                     ],
                     ["Speed", `${ship.sog.toFixed(1)} KN`],
                     ["Course", `${ship.cog.toFixed(0).padStart(3, "0")}°`],
+                    ship.estimated
+                      ? [
+                          "Last report",
+                          `${ship.estimated.lastLat.toFixed(3)}, ${ship.estimated.lastLng.toFixed(3)} · ${ago(now - ship.estimated.lastSeen)}`,
+                        ]
+                      : [
+                          "Last report",
+                          `${ship.lat.toFixed(3)}, ${ship.lng.toFixed(3)} · ${ago(now - ship.time)}`,
+                        ],
                     [
-                      "Last report",
-                      `${ship.lat.toFixed(3)}, ${ship.lng.toFixed(3)} · ${ago(now - ship.time)}`,
+                      "Position",
+                      ship.estimated
+                        ? `Estimated along lanes ${ship.estimated.method === "eta" ? "by ETA" : "by last speed"}`
+                        : "Live AIS",
                     ],
                     [
                       "Projected now",
@@ -359,8 +417,11 @@ export function ShippingView() {
                 ))}
               </dl>
               <p className="text-[11px] text-secondary">
-                Grey line: reports seen since you opened the page. Dashed line:
-                next {PROJECT_MIN} minutes on current course and speed.
+                Grey line: reports seen since you opened the page. White dashes:
+                next {PROJECT_MIN} minutes on current course and speed. Grey dashes:
+                the way to its destination port along the shipping lanes. Ships
+                out of receiver range are placed along that way, timed by their
+                ETA or last speed.
               </p>
             </div>
           ) : (

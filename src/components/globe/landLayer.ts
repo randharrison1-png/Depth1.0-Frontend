@@ -104,3 +104,27 @@ export function makeOutlines(features: LandFeature[], coords: Coords, color: str
   lines.frustumCulled = false;
   return lines;
 }
+
+/** The main shipping lanes, from a list of [lng, lat] polylines. */
+export function makeLanes(lines: [number, number][][], coords: Coords, color: string) {
+  const pos: number[] = [];
+  for (const line of lines) {
+    for (let i = 1; i < line.length; i++) {
+      const [lng0, lat0] = line[i - 1];
+      const [lng1, lat1] = line[i];
+      if (Math.abs(lng1 - lng0) > 180) continue;
+      const steps = Math.max(1, Math.ceil(Math.max(Math.abs(lat1 - lat0), Math.abs(lng1 - lng0)) / 2));
+      for (let k = 0; k < steps; k++) {
+        const a = coords(lat0 + ((lat1 - lat0) * k) / steps, lng0 + ((lng1 - lng0) * k) / steps, 0.0025);
+        const b = coords(lat0 + ((lat1 - lat0) * (k + 1)) / steps, lng0 + ((lng1 - lng0) * (k + 1)) / steps, 0.0025);
+        pos.push(a.x, a.y, a.z, b.x, b.y, b.z);
+      }
+    }
+  }
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  const lines_ = new THREE.LineSegments(geom, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.9 }));
+  lines_.raycast = noRaycast;
+  lines_.frustumCulled = false;
+  return lines_;
+}
