@@ -3,7 +3,6 @@
  * Nothing here is live market data or real strategy or investor results.
  */
 import { gauss, hashString, rng, walk } from "./random";
-import { LANES, SIZE_CLASSES } from "../shipping/routes";
 import { DEFAULT_WATCHLIST, INDEX_ETFS, OTHER_ETFS, UNIVERSE, WORLD_INDICES } from "./universe";
 import type {
   AlertEvent,
@@ -19,8 +18,6 @@ import type {
   Strategy,
   StrategyDetail,
   Trade,
-  Vessel,
-  VesselType,
   WorldMarket,
 } from "./types";
 
@@ -288,43 +285,4 @@ export function mockAlertEvents(): AlertEvent[] {
     { id: "e4", time: "2026-12-05T15:58:00-05:00", kind: "strategy", message: "Strategy 003 drawdown reached 4.1%", critical: true },
     { id: "e5", time: "2026-12-04T09:31:00-05:00", kind: "price", message: "SPY gapped down 1.6% at open", critical: false },
   ];
-}
-
-/* ----------------------------------- Shipping ----------------------------------- */
-
-
-const NAME_A = ["Atlantic", "Pacific", "Nordic", "Ocean", "Gulf", "Eastern", "Silver", "Iron", "Polar", "Coral", "Delta", "Aurora", "Meridian", "Horizon", "Cape", "Star", "Grand", "Arctic", "Sea", "Royal"];
-const NAME_B = ["Pioneer", "Spirit", "Voyager", "Glory", "Trader", "Venture", "Dawn", "Crest", "Harmony", "Legend", "Navigator", "Fortune", "Breeze", "Express", "Courage", "Unity", "Endeavour", "Falcon", "Majesty", "Wave"];
-const FLAGS = ["PA", "LR", "MH", "SG", "MT", "BS", "GR", "HK", "CY", "NO", "CN", "JP"];
-const SPEEDS: Record<VesselType, [number, number]> = { crude: [11, 14], product: [11, 14], lng: [16, 19], lpg: [14, 17], container: [16, 21], bulk: [11, 13.5] };
-
-export function mockFleet(count = 900): Vessel[] {
-  const r = rng(hashString("fleet" + AS_OF));
-  const totalWeight = LANES.reduce((s, l) => s + l.weight, 0);
-  const vessels: Vessel[] = [];
-  LANES.forEach((lane, route) => {
-    const n = Math.round((lane.weight / totalWeight) * count);
-    for (let i = 0; i < n; i++) {
-      const type = lane.types[Math.floor(r() * lane.types.length)];
-      const classes = SIZE_CLASSES[type];
-      const [sizeClass, dwt] = classes[Math.floor(r() * classes.length)];
-      const [smin, smax] = SPEEDS[type];
-      const progress = r();
-      vessels.push({
-        mmsi: String(200_000_000 + Math.floor(r() * 599_999_999)),
-        imo: String(9_100_000 + Math.floor(r() * 899_999)),
-        name: `${NAME_A[Math.floor(r() * NAME_A.length)]} ${NAME_B[Math.floor(r() * NAME_B.length)]}`.toUpperCase(),
-        type,
-        sizeClass,
-        flag: FLAGS[Math.floor(r() * FLAGS.length)],
-        dwt: Math.round(dwt * (0.9 + r() * 0.15)),
-        laden: progress < 0.5,
-        destination: progress < 0.5 ? lane.to : lane.from,
-        route,
-        progress,
-        speedKn: Number((smin + r() * (smax - smin)).toFixed(1)),
-      });
-    }
-  });
-  return vessels;
 }

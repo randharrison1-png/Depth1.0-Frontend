@@ -119,25 +119,6 @@ export type Investor = {
   history: { date: string; balance: number }[];
 };
 
-export type VesselType = "crude" | "product" | "lng" | "lpg" | "container" | "bulk";
-
-export type Vessel = {
-  mmsi: string;
-  imo: string;
-  name: string;
-  type: VesselType;
-  sizeClass: string;
-  flag: string;
-  dwt: number;
-  laden: boolean;
-  destination: string;
-  /** Index into the route list in ./shipping.ts. */
-  route: number;
-  /** 0..1 progress along the route at the reference time. */
-  progress: number;
-  speedKn: number;
-};
-
 export type AlertRule = {
   id: string;
   kind: "price" | "strategy" | "shipping";

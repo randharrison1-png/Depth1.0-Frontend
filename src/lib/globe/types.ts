@@ -1,22 +1,6 @@
 /** Shared shapes for globe data layers. */
 
-export type LayerId =
-  | "ships"
-  | "weather"
-  | "agriculture"
-  | "drought"
-  | "energy"
-  | "power"
-  | "industry"
-  | "mining"
-  | "inventories"
-  | "geopolitics"
-  | "air"
-  | "freight"
-  | "economy"
-  | "satellite"
-  | "labor"
-  | "exchanges";
+export type LayerId = "ships" | "weather" | "drought" | "geopolitics" | "air" | "economy" | "satellite" | "labor";
 
 /** Marker glyph drawn for a point. Shapes, not colors, tell layers apart (MATRIX is monochrome). */
 export type Glyph = "square" | "ring" | "cross" | "diamond" | "triangle" | "dot";
@@ -38,26 +22,14 @@ export type GlobePoint = {
   url?: string;
 };
 
-export type GlobePath = {
-  id: string;
-  layer: LayerId;
-  name: string;
-  kind: string;
-  /** [lat, lng] waypoints. */
-  coords: [number, number][];
-  alert?: boolean;
-  facts?: [string, string][];
-};
-
 /** What a live layer endpoint returns. */
 export type LayerPayload = {
   points: GlobePoint[];
-  paths?: GlobePath[];
   /** Headlines for news-driven layers. */
   headlines?: { title: string; url: string; source: string; time: string; region?: string }[];
   /** ISO time of the newest observation. */
   updated: string;
   source: string;
-  /** Set when the upstream feed failed and the layer shows reference data only. */
+  /** Set when the upstream feed failed. */
   error?: string;
 };

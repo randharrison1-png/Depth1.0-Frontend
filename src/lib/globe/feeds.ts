@@ -1,10 +1,11 @@
 /**
  * Server-side fetchers for the globe's live layers. Every source here is free and
  * needs no API key. Each returns a LayerPayload and never throws: when a feed is
- * down, the layer falls back to its reference points with `error` set.
+ * down, the layer returns no points and `error` is set.
  */
 import { IMAGERY, type ImageryId } from "./layers";
-import { ECONOMIES, GEO_HOTSPOTS, GEO_QUERY, LABOR_KEYWORDS, LABOR_PLACES, LABOR_QUERY, WEATHER_SITES } from "./reference";
+import { countriesIn } from "./countries";
+import { ECONOMIES, GEO_QUERY, LABOR_QUERY, WEATHER_SITES } from "./sites";
 import type { GlobePoint, LayerPayload } from "./types";
 
 const UA = { "User-Agent": "depth1-dashboard/1.0", Accept: "application/json,*/*" };
@@ -32,6 +33,8 @@ export type LiveShip = {
   sog: number;
   cog: number;
   heading: number;
+  /** AIS navigational status: 0 under way, 1 at anchor, 5 moored, 15 undefined. */
+  navStat: number;
   destination: string;
   draughtM: number | null;
   /** Epoch ms of the position report. */
@@ -39,7 +42,7 @@ export type LiveShip = {
 };
 
 type DtLocations = {
-  features: { mmsi: number; geometry: { coordinates: [number, number] }; properties: { sog: number; cog: number; heading: number; timestampExternal: number } }[];
+  features: { mmsi: number; geometry: { coordinates: [number, number] }; properties: { sog: number; cog: number; heading: number; navStat: number; timestampExternal: number } }[];
 };
 type DtVessel = { mmsi: number; name: string; imo: number; shipType: number; destination: string; draught: number };
 
@@ -75,6 +78,7 @@ export async function fetchLiveShips(): Promise<{ ships: LiveShip[]; updated: st
         sog: f.properties.sog,
         cog: f.properties.cog,
         heading: f.properties.heading,
+        navStat: f.properties.navStat,
         destination: (v.destination || "").trim(),
         draughtM: v.draught ? v.draught / 10 : null,
         time: f.properties.timestampExternal,
@@ -339,55 +343,46 @@ async function gdelt(query: string, retry = true): Promise<{ title: string; url:
     }));
 }
 
-const HOTSPOT_WORDS: RegExp[] = [
-  /ukrain|russia.*(attack|strike|drone)|kyiv|kremlin.*war/i,
-  /red sea|houthi|yemen|bab el/i,
-  /israel|gaza|hezbollah|lebanon|hamas/i,
-  /iran|tehran|hormuz/i,
-  /venezuela|caracas|pdvsa/i,
-  /price cap|shadow fleet|russian oil|russian crude|moscow/i,
-  /taiwan/i,
-  /south china sea|philippine|spratly/i,
-  /sudan/i,
-  /mali|niger\b|burkina|sahel/i,
-  /congo|\bm23\b|kinshasa/i,
-  /libya|tripoli/i,
-  /tariff|export control|trade war|china.*(curb|ban|restrict)/i,
-];
+/** Turns headlines into one point per country they name, sized by headline count. */
+function newsLayer(layer: "geopolitics" | "labor", headlines: Awaited<ReturnType<typeof gdelt>>, kind: string): LayerPayload {
+  const byCountry = new Map<string, { lat: number; lng: number; titles: string[]; urls: string[] }>();
+  const tagged = headlines.map((h) => {
+    const places = countriesIn(h.title);
+    for (const p of places) {
+      const e = byCountry.get(p.country) ?? { lat: p.lat, lng: p.lng, titles: [], urls: [] };
+      e.titles.push(h.title);
+      e.urls.push(h.url);
+      byCountry.set(p.country, e);
+    }
+    return { ...h, region: places.map((p) => p.country).join(", ") || undefined };
+  });
+  const max = Math.max(1, ...[...byCountry.values()].map((e) => e.titles.length));
+  const points: GlobePoint[] = [...byCountry.entries()].map(([country, e]) => ({
+    id: `${layer}-${country}`,
+    layer,
+    lat: e.lat,
+    lng: e.lng,
+    name: country,
+    kind,
+    weight: 0.3 + 0.7 * (e.titles.length / max),
+    alert: true,
+    facts: [["Headlines, 72 h", String(e.titles.length)] as [string, string], ...e.titles.slice(0, 3).map((t, i) => [`Latest ${i + 1}`, t] as [string, string])],
+    url: e.urls[0],
+  }));
+  return { points, headlines: tagged, updated: now(), source: "GDELT 2.0 news index, placed by the country each headline names" };
+}
 
 export async function fetchGeopolitics(): Promise<LayerPayload> {
   try {
-    const headlines = await gdelt(GEO_QUERY);
-    const tagged = headlines.map((h) => {
-      const idx = HOTSPOT_WORDS.findIndex((re) => re.test(h.title));
-      return { ...h, region: idx >= 0 ? GEO_HOTSPOTS[idx].name : undefined };
-    });
-    const points = GEO_HOTSPOTS.map((p) => {
-      const n = tagged.filter((h) => h.region === p.name).length;
-      return { ...p, weight: Math.min(1, (p.weight ?? 0.5) * 0.6 + n * 0.08), alert: n > 0, facts: [...(p.facts ?? []), ["Headlines, 72 h", String(n)] as [string, string]] };
-    });
-    return { points, headlines: tagged, updated: now(), source: "GDELT 2.0 news index" };
+    return newsLayer("geopolitics", await gdelt(GEO_QUERY), "Geopolitical news");
   } catch (e) {
-    return { points: GEO_HOTSPOTS, headlines: [], updated: now(), source: "GDELT 2.0 news index", error: msg(e) };
+    return { points: [], headlines: [], updated: now(), source: "GDELT 2.0 news index", error: msg(e) };
   }
 }
 
 export async function fetchLabor(): Promise<LayerPayload> {
   try {
-    const headlines = await gdelt(LABOR_QUERY);
-    const counts = new Map<number, number>();
-    const tagged = headlines.map((h) => {
-      const hit = LABOR_KEYWORDS.find(([re]) => re.test(h.title));
-      if (hit) counts.set(hit[1], (counts.get(hit[1]) ?? 0) + 1);
-      return { ...h, region: hit ? LABOR_PLACES[hit[1]].name : undefined };
-    });
-    const points = [...counts.entries()].map(([i, n]) => ({
-      ...LABOR_PLACES[i],
-      weight: Math.min(1, 0.4 + n * 0.15),
-      alert: true,
-      facts: [["Sector", LABOR_PLACES[i].kind], ["Headlines, 72 h", String(n)]] as [string, string][],
-    }));
-    return { points, headlines: tagged, updated: now(), source: "GDELT 2.0 news index" };
+    return newsLayer("labor", await gdelt(LABOR_QUERY), "Strike or shutdown news");
   } catch (e) {
     return { points: [], headlines: [], updated: now(), source: "GDELT 2.0 news index", error: msg(e) };
   }

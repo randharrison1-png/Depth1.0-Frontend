@@ -23,7 +23,7 @@ Ground rules: no border radius except round icon buttons and dots, no shadows, n
 | Route | Page |
 |---|---|
 | `/` | Overview: fund equity, daily P&L, strategy health, indices, strategies, watchlist, heat map, energy, alerts |
-| `/shipping` | 3D globe with tankers and other vessels, chokepoint counts, vessel details and search |
+| `/shipping` | 3D globe with live AIS ships (dead-reckoned between reports), live data layers, vessel details and search |
 | `/markets` | US indices, S&P 500 heat map, movers, New York / London / Tokyo panel, commodities, watchlist |
 | `/markets/[symbol]` | Ticker page: candles with volume and SMA, returns, key stats |
 | `/strategies`, `/strategies/[id]` | Scoreboard, comparison and correlation; per-strategy equity, drawdown, monthly returns, distribution, rolling Sharpe, positions, log, trades |

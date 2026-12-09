@@ -5,7 +5,7 @@ import { IMAGERY, type ImageryId, LAYERS } from "@/lib/globe/layers";
 import type { LayerId } from "@/lib/globe/types";
 import type { LayerStatus } from "./useGlobeLayers";
 
-const MODE_TAG = { live: "LIVE", imagery: "SAT", reference: "REF" } as const;
+const MODE_TAG = { live: "LIVE", imagery: "SAT" } as const;
 const GLYPH_CHAR = { square: "■", ring: "○", cross: "+", diamond: "◆", triangle: "▲", dot: "●" } as const;
 
 type Props = {
@@ -51,7 +51,6 @@ export function LayerPanel({ enabled, onToggle, status, backdrop, onBackdrop }: 
                       <span className={`grid size-3.5 shrink-0 place-items-center border text-[9px] leading-none ${on ? "border-inverted bg-inverted text-on-inverted" : "border-inactive"}`} aria-hidden>
                         {on ? "✓" : ""}
                       </span>
-                      <span className="numeric-data w-4 shrink-0 text-right text-[11px] text-secondary">{l.n}</span>
                       <span className="w-3 shrink-0 text-center text-[10px]" style={{ color: l.tone }} aria-hidden>
                         {GLYPH_CHAR[l.glyph]}
                       </span>
@@ -74,7 +73,6 @@ export function LayerPanel({ enabled, onToggle, status, backdrop, onBackdrop }: 
                       <p className="mt-1">Futures: {l.futures}</p>
                       <p>Source: {st?.source ?? l.source}</p>
                       <p>Updates: {l.cadence}{on && st?.updated ? ` · last ${ago(st.updated)}` : ""}</p>
-                      {l.liveExtra && <p>Live: {l.liveExtra}</p>}
                       {st?.error && <p className="text-signal">Feed issue: {st.error}</p>}
                     </div>
                   )}
@@ -96,7 +94,7 @@ export function LayerPanel({ enabled, onToggle, status, backdrop, onBackdrop }: 
               );
             })}
           </ul>
-          <p className="shrink-0 px-2.5 py-1.5 text-[10px] text-secondary">LIVE = free live feed · SAT = NASA image · REF = curated map. Red = hazard or disruption.</p>
+          <p className="shrink-0 px-2.5 py-1.5 text-[10px] text-secondary">LIVE = free live feed · SAT = NASA satellite image. Red = hazard or disruption.</p>
         </>
       )}
     </div>

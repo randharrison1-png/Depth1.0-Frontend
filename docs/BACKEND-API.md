@@ -36,7 +36,6 @@ Data-provider keys (Alpaca, Finnhub, Alpha Vantage, aisstream.io) live only in t
 | `GET /market/candles/{symbol}?timeframe=1D\|1W` | `Candle[]` (time in Unix seconds) | Ticker page |
 | `GET /market/heatmap` | `HeatmapStock[]` for S&P 500 constituents | Overview, Markets |
 | `GET /market/world` | `WorldMarket[]` for NYC, LON, TOK | Markets |
-| `GET /shipping/vessels` | `Vessel[]` | Global Shipping |
 
 `Quote.intraday` is the session's closes (5-minute bars are fine) for sparklines. Strategy metrics (Sharpe, drawdown, monthly returns and so on) are computed in `src/lib/metrics.ts` from the daily equity series, so the backend only needs to send `equity: { date, equity, benchmark }[]` and the trades.
 
@@ -48,7 +47,7 @@ Data-provider keys (Alpaca, Finnhub, Alpha Vantage, aisstream.io) live only in t
 | Candles | Alpaca historical bars |
 | Heat map | Alpaca multi-symbol snapshots, polled once a minute |
 | World markets | EWU and EWJ ETF snapshots as stand-ins for FTSE 100 and Nikkei 225 |
-| Vessels | aisstream.io, filtered to tankers, LNG, LPG, container and bulk ship types |
+| Vessels | The frontend reads free live AIS itself (`/api/globe/ships`, Fintraffic Digitraffic). A backend AIS feed with wider coverage can replace it later. |
 | Strategies, fund, investors | The backend's own database and the Alpaca trading account |
 
 ## Live WebSocket (relay)
