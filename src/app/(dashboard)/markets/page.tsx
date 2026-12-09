@@ -115,7 +115,7 @@ function MoverList({ rows }: { rows: { symbol: string; name: string; changePct: 
 }
 
 async function Economy() {
-  if (!researchSources().alphaVantage) return <KeyNeeded what="Fed funds, CPI and unemployment" env="ALPHAVANTAGE_API_KEY" signup="free at alphavantage.co" />;
+  if (!researchSources().alphaVantage) return <KeyNeeded what="Fed funds, CPI and unemployment" env="ALPHA_VANTAGE_API_KEY" signup="free at alphavantage.co" />;
   const stats = await getEconomy();
   if (!stats.length) return <p className="text-sm text-secondary">Economic data is unavailable right now. The free Alpha Vantage quota is 25 calls a day.</p>;
   return <EconomyStats stats={stats} />;

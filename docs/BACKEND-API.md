@@ -16,7 +16,7 @@ All responses are JSON. Shapes are the TypeScript types in `src/lib/data/types.t
 | `DEPTH_API_URL` | Frontend server | Base URL of the Depth1.0 backend, for example `https://api.example.com/v1`. Unset = strategies and funds show N/A. |
 | `ALPACA_API_KEY_ID`, `ALPACA_API_SECRET_KEY` | Frontend server | Optional. Alpaca market data for US stocks; without them Yahoo Finance is used. |
 | `FINNHUB_API_KEY` | Frontend server | Optional, free at finnhub.io. Company and market news, earnings calendar, backup fundamentals. Without it, headlines come from Yahoo and the calendar from Alpha Vantage. |
-| `ALPHAVANTAGE_API_KEY` | Frontend server | Optional, free at alphavantage.co (25 calls a day). Ticker fundamentals, earnings history, Fed funds, CPI and unemployment, cached for a day. |
+| `ALPHA_VANTAGE_API_KEY` | Frontend server | Optional, free at alphavantage.co (25 calls a day). Ticker fundamentals, earnings history, Fed funds, CPI and unemployment, cached for a day. |
 | `DEPTH_API_KEY` | Frontend server | Optional bearer token for the backend. |
 | `NEXT_PUBLIC_RELAY_WS_URL` | Browser | Optional WebSocket for streaming quotes. Unset = poll `/api/quotes` every 15 seconds. |
 

@@ -119,7 +119,7 @@ async function CompanyNews({ symbol }: { symbol: string }) {
 }
 
 const NEEDS_KEY = (
-  <KeyNeeded what="Fundamentals and earnings" env="ALPHAVANTAGE_API_KEY or FINNHUB_API_KEY" signup="free at alphavantage.co and finnhub.io" />
+  <KeyNeeded what="Fundamentals and earnings" env="ALPHA_VANTAGE_API_KEY or FINNHUB_API_KEY" signup="free at alphavantage.co and finnhub.io" />
 );
 
 async function CompanyFundamentals({ symbol, price }: { symbol: string; price: number }) {

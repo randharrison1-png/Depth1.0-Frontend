@@ -1,10 +1,10 @@
 /**
  * Alpha Vantage free tier: 25 calls a day and 1 call a second. Used for
  * company fundamentals, earnings history and US economic data, all of which
- * change slowly, so callers cache results for a day. Needs ALPHAVANTAGE_API_KEY.
+ * change slowly, so callers cache results for a day. Needs ALPHA_VANTAGE_API_KEY.
  */
 const BASE = "https://www.alphavantage.co/query";
-const key = () => process.env.ALPHAVANTAGE_API_KEY;
+const key = () => process.env.ALPHA_VANTAGE_API_KEY;
 export const alphaVantageEnabled = () => Boolean(key());
 
 /* Queue calls so we never exceed one request per second. */
