@@ -8,7 +8,7 @@ const BASE = "https://query1.finance.yahoo.com/v8/finance/chart/";
 const HEADERS = { "User-Agent": "Mozilla/5.0 (compatible; depth-dashboard/1.0)", Accept: "application/json" };
 
 /** Yahoo spells share classes with a dash (BRK-B). */
-export const toYahoo = (symbol: string) => symbol.replace(".", "-");
+export const toYahoo = (symbol: string) => (/^[A-Z]+\.[A-Z]$/.test(symbol) ? symbol.replace(".", "-") : symbol);
 
 type ChartResult = {
   meta: {
@@ -64,4 +64,15 @@ export async function yahooCandles(symbol: string, timeframe: "1D" | "1W"): Prom
     out.push({ time: day, open: o, high: h, low: l, close: c, volume: q.volume[i] ?? 0 });
   });
   return out;
+}
+
+export type NewsItem = { id: string; headline: string; source: string; url: string; time: number; summary?: string; related?: string };
+
+/** Headlines from Yahoo's public search endpoint. No key; used when Finnhub is not set up. */
+export async function yahooNews(query: string, count = 12): Promise<NewsItem[]> {
+  const url = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(toYahoo(query))}&newsCount=${count}&quotesCount=0`;
+  const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error(`Yahoo news ${query}: ${res.status}`);
+  const json = (await res.json()) as { news?: { uuid: string; title: string; publisher: string; link: string; providerPublishTime: number }[] };
+  return (json.news ?? []).map((n) => ({ id: n.uuid, headline: n.title, source: n.publisher, url: n.link, time: n.providerPublishTime }));
 }

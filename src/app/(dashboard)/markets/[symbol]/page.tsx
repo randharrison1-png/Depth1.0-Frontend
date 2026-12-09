@@ -5,6 +5,10 @@ import { TickerChart } from "@/components/market/TickerChart";
 import { SymbolSearch } from "@/components/market/SymbolSearch";
 import { getCandles, getHeatmap, getQuote, knownSymbols } from "@/lib/data";
 import { compactUsd } from "@/lib/metrics";
+import { getCompanyNews, getEarningsHistory, getFundamentals, researchSources } from "@/lib/data/research";
+import { NewsList } from "@/components/research/NewsList";
+import { EarningsHistory, FundamentalsTable } from "@/components/research/Fundamentals";
+import { KeyNeeded } from "@/components/research/KeyNeeded";
 
 export default function TickerPage({ params }: PageProps<"/markets/[symbol]">) {
   return (
@@ -88,12 +92,50 @@ async function Ticker({ params }: { params: Promise<{ symbol: string }> }) {
         <TickerChart daily={daily} weekly={weekly} />
       </Panel>
 
-      <Panel title="News" className="col-span-12 lg:col-span-6">
-        <p className="text-sm text-secondary">Company news will come from Finnhub&apos;s free news endpoint through the backend relay.</p>
+      <Panel title={`${symbol} · news`} className="col-span-12 lg:col-span-6">
+        <Suspense fallback={<p className="label">Loading headlines</p>}>
+          <CompanyNews symbol={symbol} />
+        </Suspense>
       </Panel>
-      <Panel title="Earnings and fundamentals" className="col-span-12 lg:col-span-6">
-        <p className="text-sm text-secondary">Earnings history, P/E and dividends will come from Alpha Vantage, fetched once a day and cached.</p>
+      <Panel title="Fundamentals" className="col-span-12 lg:col-span-6">
+        <Suspense fallback={<p className="label">Loading fundamentals</p>}>
+          <CompanyFundamentals symbol={symbol} price={quote.price} />
+        </Suspense>
+      </Panel>
+      <Panel title="Earnings history · EPS vs estimate" className="col-span-12">
+        <Suspense fallback={<p className="label">Loading earnings</p>}>
+          <CompanyEarnings symbol={symbol} />
+        </Suspense>
       </Panel>
     </div>
   );
+}
+
+const isStock = (s: string) => !/[\^=]/.test(s) && !s.endsWith(".NYB");
+
+async function CompanyNews({ symbol }: { symbol: string }) {
+  const { items, source } = await getCompanyNews(symbol);
+  return <NewsList items={items} source={source || "--"} empty="No headlines available right now." />;
+}
+
+const NEEDS_KEY = (
+  <KeyNeeded what="Fundamentals and earnings" env="ALPHAVANTAGE_API_KEY or FINNHUB_API_KEY" signup="free at alphavantage.co and finnhub.io" />
+);
+
+async function CompanyFundamentals({ symbol, price }: { symbol: string; price: number }) {
+  if (!isStock(symbol)) return <p className="text-sm text-secondary">Fundamentals apply to stocks only.</p>;
+  const { alphaVantage, finnhub } = researchSources();
+  if (!alphaVantage && !finnhub) return NEEDS_KEY;
+  const data = await getFundamentals(symbol);
+  if (!data) return <p className="text-sm text-secondary">Fundamentals are unavailable right now. The free Alpha Vantage quota is 25 calls a day, so try again later.</p>;
+  return <FundamentalsTable data={data} price={price} />;
+}
+
+async function CompanyEarnings({ symbol }: { symbol: string }) {
+  if (!isStock(symbol)) return <p className="text-sm text-secondary">Earnings apply to stocks only.</p>;
+  const { alphaVantage, finnhub } = researchSources();
+  if (!alphaVantage && !finnhub) return NEEDS_KEY;
+  const { quarters, source } = await getEarningsHistory(symbol);
+  if (!quarters.length) return <p className="text-sm text-secondary">Earnings history is unavailable right now.</p>;
+  return <EarningsHistory quarters={quarters} source={source} />;
 }

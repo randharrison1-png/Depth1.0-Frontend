@@ -4,7 +4,13 @@ import { IndexCards } from "@/components/market/IndexCards";
 import { QuoteTable } from "@/components/market/QuoteTable";
 import { WorldMarkets } from "@/components/market/WorldMarkets";
 import { SymbolSearch } from "@/components/market/SymbolSearch";
-import { getHeatmap, getIndices, getQuotes, getWatchlist, getWorldMarkets, knownSymbols } from "@/lib/data";
+import { Suspense } from "react";
+import { getHeatmap, getIndices, getMacro, getWatchlist, getWorldMarkets, knownSymbols } from "@/lib/data";
+import { getEarningsCalendar, getEconomy, getMarketNews, researchSources } from "@/lib/data/research";
+import { EarningsCalendar } from "@/components/research/EarningsCalendar";
+import { EconomyStats } from "@/components/research/Economy";
+import { KeyNeeded } from "@/components/research/KeyNeeded";
+import { NewsList } from "@/components/research/NewsList";
 import { marketSource } from "@/lib/market";
 
 export const metadata = { title: "Depth1.0 · Markets" };
@@ -15,7 +21,7 @@ export default async function MarketsPage() {
     getHeatmap(),
     getWorldMarkets(),
     getWatchlist(),
-    getQuotes(["USO", "BNO", "UNG", "GLD", "TLT"]),
+    getMacro(),
   ]);
   const sorted = [...heatmap].sort((a, b) => b.changePct - a.changePct);
   const gainers = sorted.slice(0, 5);
@@ -53,8 +59,34 @@ export default async function MarketsPage() {
         <WorldMarkets markets={world} />
       </Panel>
 
-      <Panel title="Commodities and rates · ETF proxies" className="col-span-12 xl:col-span-4">
-        <QuoteTable quotes={macro} showName compact />
+      <Panel title="Rates · volatility · commodities · FX" className="col-span-12 xl:col-span-4">
+        <div className="flex flex-col gap-3">
+          {macro.map((g) => (
+            <div key={g.group} className="flex flex-col gap-1">
+              <span className="label text-primary!">{g.group}</span>
+              <QuoteTable quotes={g.quotes} showName compact />
+            </div>
+          ))}
+        </div>
+        <p className="text-[11px] text-secondary">Yields in percent. Futures are front-month. Source · Yahoo Finance.</p>
+      </Panel>
+
+      <Panel title="US economy" className="col-span-12 xl:col-span-4">
+        <Suspense fallback={<p className="label">Loading</p>}>
+          <Economy />
+        </Suspense>
+      </Panel>
+
+      <Panel title="Earnings calendar · tracked stocks · next 30 days" className="col-span-12 md:col-span-6 xl:col-span-4">
+        <Suspense fallback={<p className="label">Loading</p>}>
+          <Earnings />
+        </Suspense>
+      </Panel>
+
+      <Panel title="Market headlines" className="col-span-12 md:col-span-6 xl:col-span-4">
+        <Suspense fallback={<p className="label">Loading</p>}>
+          <Headlines />
+        </Suspense>
       </Panel>
 
       <Panel title="Watchlist · live" className="col-span-12">
@@ -80,4 +112,24 @@ function MoverList({ rows }: { rows: { symbol: string; name: string; changePct: 
       ))}
     </ul>
   );
+}
+
+async function Economy() {
+  if (!researchSources().alphaVantage) return <KeyNeeded what="Fed funds, CPI and unemployment" env="ALPHAVANTAGE_API_KEY" signup="free at alphavantage.co" />;
+  const stats = await getEconomy();
+  if (!stats.length) return <p className="text-sm text-secondary">Economic data is unavailable right now. The free Alpha Vantage quota is 25 calls a day.</p>;
+  return <EconomyStats stats={stats} />;
+}
+
+async function Earnings() {
+  const { finnhub, alphaVantage } = researchSources();
+  if (!finnhub && !alphaVantage) return <KeyNeeded what="The earnings calendar" env="FINNHUB_API_KEY" signup="free at finnhub.io" />;
+  const { rows, source } = await getEarningsCalendar();
+  if (!source) return <p className="text-sm text-secondary">The earnings calendar is unavailable right now.</p>;
+  return <EarningsCalendar rows={rows} source={source} />;
+}
+
+async function Headlines() {
+  const { items, source } = await getMarketNews();
+  return <NewsList items={items} source={source || "--"} limit={8} empty="No headlines available right now." />;
 }

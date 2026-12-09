@@ -3,6 +3,7 @@
 The dashboard reads everything through `src/lib/data/index.ts`.
 
 - **Market data is live today** without the backend: `src/lib/market` uses Alpaca (when `ALPACA_API_KEY_ID` and `ALPACA_API_SECRET_KEY` are set) for US stocks and Yahoo Finance's public chart endpoint for indices and as the keyless default. Browsers poll `/api/quotes` every 15 seconds. A symbol whose feed fails shows a sample value and is marked SAMPLE.
+- **Research data** (`src/lib/data/research.ts`): news, fundamentals, earnings and US economic data come from Finnhub, Alpha Vantage and Yahoo. Rates, VIX, oil, gold and FX come from Yahoo with no key. Panels whose key is missing show N/A with the variable to add.
 - **Strategies, fund, investors and alerts** come only from the backend. Until `DEPTH_API_URL` is set those pages show N/A.
 
 All responses are JSON. Shapes are the TypeScript types in `src/lib/data/types.ts`. Dates are `YYYY-MM-DD`, times are ISO 8601. If `DEPTH_API_KEY` is set, it is sent as `Authorization: Bearer <key>`.
@@ -14,6 +15,8 @@ All responses are JSON. Shapes are the TypeScript types in `src/lib/data/types.t
 | `DASHBOARD_PASSWORD` | Frontend server | Shared password for the whole site. Unset = no password (local development only). |
 | `DEPTH_API_URL` | Frontend server | Base URL of the Depth1.0 backend, for example `https://api.example.com/v1`. Unset = strategies and funds show N/A. |
 | `ALPACA_API_KEY_ID`, `ALPACA_API_SECRET_KEY` | Frontend server | Optional. Alpaca market data for US stocks; without them Yahoo Finance is used. |
+| `FINNHUB_API_KEY` | Frontend server | Optional, free at finnhub.io. Company and market news, earnings calendar, backup fundamentals. Without it, headlines come from Yahoo and the calendar from Alpha Vantage. |
+| `ALPHAVANTAGE_API_KEY` | Frontend server | Optional, free at alphavantage.co (25 calls a day). Ticker fundamentals, earnings history, Fed funds, CPI and unemployment, cached for a day. |
 | `DEPTH_API_KEY` | Frontend server | Optional bearer token for the backend. |
 | `NEXT_PUBLIC_RELAY_WS_URL` | Browser | Optional WebSocket for streaming quotes. Unset = poll `/api/quotes` every 15 seconds. |
 

@@ -6,8 +6,10 @@ export const metadata = { title: "Depth1.0 · Settings" };
 
 const FEEDS = [
   { name: "Depth1.0 backend", env: "DEPTH_API_URL", role: "Strategies, fund, investors, alerts" },
-  { name: "Yahoo Finance (public)", env: "(no key)", role: "Indices, world markets; US stocks when Alpaca is not set" },
+  { name: "Yahoo Finance (public)", env: "(no key)", role: "Indices, world markets, rates, VIX, futures, FX, headlines; US stocks when Alpaca is not set" },
   { name: "Alpaca market data", env: "ALPACA_API_KEY_ID", role: "US stock quotes, intraday bars, daily candles" },
+  { name: "Finnhub (free)", env: "FINNHUB_API_KEY", role: "Company and market news, earnings calendar, backup fundamentals" },
+  { name: "Alpha Vantage (free)", env: "ALPHAVANTAGE_API_KEY", role: "Fundamentals, earnings history, Fed funds, CPI, unemployment (25 calls a day, cached daily)" },
   { name: "Live relay WebSocket", env: "NEXT_PUBLIC_RELAY_WS_URL", role: "Streaming quotes (optional; pages poll every 15s without it)" },
 ];
 
@@ -17,7 +19,9 @@ export default function SettingsPage() {
       ? Boolean(process.env.DEPTH_API_URL)
       : env === "NEXT_PUBLIC_RELAY_WS_URL"
         ? Boolean(process.env.NEXT_PUBLIC_RELAY_WS_URL)
-        : env === "ALPACA_API_KEY_ID"
+        : env === "FINNHUB_API_KEY" || env === "ALPHAVANTAGE_API_KEY"
+          ? Boolean(process.env[env])
+          : env === "ALPACA_API_KEY_ID"
           ? Boolean(process.env.ALPACA_API_KEY_ID && process.env.ALPACA_API_SECRET_KEY)
           : true;
   return (

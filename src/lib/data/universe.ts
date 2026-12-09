@@ -119,4 +119,22 @@ export const OTHER_ETFS: { symbol: string; name: string; price: number }[] = [
   { symbol: "TLT", name: "iShares 20+ Year Treasury", price: 90 },
 ];
 
+/** Rates, volatility, commodities and FX. All from Yahoo Finance, no key. */
+export const MACRO: { symbol: string; name: string; group: "Rates" | "Volatility" | "Commodities" | "FX"; price: number }[] = [
+  { symbol: "^IRX", name: "US 13-week T-bill yield", group: "Rates", price: 3.6 },
+  { symbol: "^FVX", name: "US 5-year yield", group: "Rates", price: 3.7 },
+  { symbol: "^TNX", name: "US 10-year yield", group: "Rates", price: 4.1 },
+  { symbol: "^TYX", name: "US 30-year yield", group: "Rates", price: 4.7 },
+  { symbol: "^VIX", name: "CBOE Volatility Index", group: "Volatility", price: 16 },
+  { symbol: "CL=F", name: "WTI crude oil", group: "Commodities", price: 60 },
+  { symbol: "BZ=F", name: "Brent crude oil", group: "Commodities", price: 64 },
+  { symbol: "NG=F", name: "Natural gas", group: "Commodities", price: 4.5 },
+  { symbol: "GC=F", name: "Gold", group: "Commodities", price: 4200 },
+  { symbol: "HG=F", name: "Copper", group: "Commodities", price: 5.2 },
+  { symbol: "DX-Y.NYB", name: "US dollar index", group: "FX", price: 99 },
+  { symbol: "EURUSD=X", name: "Euro / US dollar", group: "FX", price: 1.16 },
+  { symbol: "GBPUSD=X", name: "British pound / US dollar", group: "FX", price: 1.33 },
+  { symbol: "JPY=X", name: "US dollar / Japanese yen", group: "FX", price: 155 },
+];
+
 export const DEFAULT_WATCHLIST = ["NVDA", "AAPL", "MSFT", "AMZN", "GOOGL", "META", "TSLA", "JPM", "XOM", "LLY", "AVGO", "AMD"];

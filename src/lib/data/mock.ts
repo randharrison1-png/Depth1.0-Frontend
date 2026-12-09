@@ -4,7 +4,7 @@
  */
 import { gauss, hashString, rng, walk } from "./random";
 import { LANES, SIZE_CLASSES } from "../shipping/routes";
-import { DEFAULT_WATCHLIST, INDEX_ETFS, OTHER_ETFS, UNIVERSE, WORLD_INDICES } from "./universe";
+import { DEFAULT_WATCHLIST, INDEX_ETFS, MACRO, OTHER_ETFS, UNIVERSE, WORLD_INDICES } from "./universe";
 import type {
   AlertEvent,
   AlertRule,
@@ -43,6 +43,7 @@ const priceOf = new Map<string, { name: string; price: number }>([
   ...INDEX_ETFS.map((e) => [e.symbol, { name: e.name, price: e.price }] as const),
   ...OTHER_ETFS.map((e) => [e.symbol, { name: e.name, price: e.price }] as const),
   ...WORLD_INDICES.map((e) => [e.symbol, { name: e.name, price: e.price }] as const),
+  ...MACRO.map((e) => [e.symbol, { name: e.name, price: e.price }] as const),
 ]);
 
 export function knownSymbols() {
