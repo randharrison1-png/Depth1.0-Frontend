@@ -6,7 +6,7 @@ export async function GET(request: NextRequest) {
   const symbols = (request.nextUrl.searchParams.get("symbols") ?? "")
     .split(",")
     .map((s) => s.trim().toUpperCase())
-    .filter((s) => /^\^?[A-Z0-9.\-]{1,12}$/.test(s))
+    .filter((s) => /^\^?[A-Z0-9.=\-]{1,12}$/.test(s))
     .slice(0, 60);
   if (!symbols.length) return NextResponse.json([]);
   const quotes = await cachedQuotes(symbols);

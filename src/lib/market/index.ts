@@ -5,12 +5,16 @@
  */
 import { mockCandles, mockQuote } from "../data/mock";
 import type { Candle, Quote } from "../data/types";
-import { UNIVERSE } from "../data/universe";
+import { INDEX_ETFS, MACRO, OTHER_ETFS, UNIVERSE, WORLD_INDICES } from "../data/universe";
 import { alpacaCandles, alpacaEnabled, alpacaQuotes } from "./alpaca";
 import { yahooCandles, yahooQuote } from "./yahoo";
 
-const NAMES = new Map(UNIVERSE.map(([s, n]) => [s, n] as [string, string]));
-const isIndex = (s: string) => s.startsWith("^");
+const NAMES = new Map<string, string>([
+  ...UNIVERSE.map(([s, n]) => [s, n] as [string, string]),
+  ...[...INDEX_ETFS, ...WORLD_INDICES, ...OTHER_ETFS, ...MACRO].map((e) => [e.symbol, e.name] as [string, string]),
+]);
+/** Indices, futures and FX only exist on Yahoo; Alpaca covers US stocks and ETFs. */
+const isIndex = (s: string) => s.startsWith("^") || s.includes("=") || s.endsWith(".NYB");
 
 export function marketSource() {
   return alpacaEnabled() ? "Alpaca (IEX) + Yahoo Finance" : "Yahoo Finance";

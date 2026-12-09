@@ -1,4 +1,8 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import { getEarningsCalendar, getMarketNews, researchSources } from "@/lib/data/research";
+import { EarningsCalendar } from "@/components/research/EarningsCalendar";
+import { NewsList } from "@/components/research/NewsList";
 import { DotLine, Gauge, Metric, NotAvailable, Panel, PnlBars } from "@/components/matrix";
 import type { FundSnapshot } from "@/lib/data";
 import { Heatmap } from "@/components/charts/Heatmap";
@@ -15,7 +19,7 @@ export default async function OverviewPage() {
     getAllStrategyDetails(),
     getIndices(),
     getWatchlist(),
-    getQuotes(["USO", "BNO", "UNG", "XOM", "CVX"]),
+    getQuotes(["CL=F", "BZ=F", "NG=F", "USO", "XOM", "CVX"]),
     getHeatmap(),
     getAlerts(),
   ]);
@@ -105,6 +109,18 @@ export default async function OverviewPage() {
         </ol>
         {fund && <span className="numeric-data mt-auto text-[11px] text-secondary">ALLOCATED {compactUsd(fund.allocation.reduce((s, a) => s + a.amount, 0))}</span>}
       </Panel>
+
+      <Panel title="Market headlines" meta={<Link href="/markets" className="label hover:text-primary">More →</Link>} className="col-span-12 xl:col-span-8">
+        <Suspense fallback={<p className="label">Loading</p>}>
+          <Headlines />
+        </Suspense>
+      </Panel>
+
+      <Panel title="Earnings · tracked stocks" className="col-span-12 xl:col-span-4">
+        <Suspense fallback={<p className="label">Loading</p>}>
+          <UpcomingEarnings />
+        </Suspense>
+      </Panel>
     </div>
   );
 }
@@ -150,4 +166,17 @@ function StrategyHealth({ live }: { live: { strategy: { code: string }; m: Strat
       <Gauge label="Worst drawdown vs 10% limit" value={(Math.abs(worstDd) / 0.1) * 100} critical={Math.abs(worstDd) > 0.08} />
     </>
   );
+}
+
+async function Headlines() {
+  const { items, source } = await getMarketNews();
+  return <NewsList items={items} source={source || "--"} limit={6} empty="No headlines available right now." />;
+}
+
+async function UpcomingEarnings() {
+  const { finnhub, alphaVantage } = researchSources();
+  if (!finnhub && !alphaVantage) return <p className="text-sm text-secondary">Add a free FINNHUB_API_KEY in Vercel to show upcoming earnings.</p>;
+  const { rows, source } = await getEarningsCalendar();
+  if (!source) return <p className="text-sm text-secondary">The earnings calendar is unavailable right now.</p>;
+  return <EarningsCalendar rows={rows} source={source} limit={6} />;
 }

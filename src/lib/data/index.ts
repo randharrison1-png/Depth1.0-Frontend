@@ -10,7 +10,7 @@ import { cacheLife } from "next/cache";
 import { liveCandles, liveQuotes } from "../market";
 import * as mock from "./mock";
 import type { AlertEvent, AlertRule, Candle, FundSnapshot, HeatmapStock, Investor, Quote, Strategy, StrategyDetail, WorldMarket } from "./types";
-import { DEFAULT_WATCHLIST, INDEX_ETFS, OTHER_ETFS, UNIVERSE } from "./universe";
+import { DEFAULT_WATCHLIST, INDEX_ETFS, MACRO, OTHER_ETFS, UNIVERSE } from "./universe";
 
 export type { AlertEvent, AlertRule, Candle, FundSnapshot, HeatmapStock, Investor, Quote, Strategy, StrategyDetail, WorldMarket } from "./types";
 
@@ -93,8 +93,19 @@ export async function getCandles(symbol: string, timeframe: "1D" | "1W" = "1D"):
   return (await liveCandles(symbol, timeframe)).candles;
 }
 
+/** Rates, VIX, commodities and FX, grouped for display. */
+export async function getMacro() {
+  "use cache";
+  cacheLife("minutes");
+  const quotes = await liveQuotes(MACRO.map((m) => m.symbol));
+  return (["Rates", "Volatility", "Commodities", "FX"] as const).map((group) => ({
+    group,
+    quotes: quotes.filter((q) => MACRO.find((m) => m.symbol === q.symbol)?.group === group),
+  }));
+}
+
 export function knownSymbols() {
-  return [...UNIVERSE.map((u) => u[0]), ...INDEX_ETFS.map((e) => e.symbol), ...OTHER_ETFS.map((e) => e.symbol)];
+  return [...UNIVERSE.map((u) => u[0]), ...INDEX_ETFS.map((e) => e.symbol), ...OTHER_ETFS.map((e) => e.symbol), ...MACRO.map((e) => e.symbol)];
 }
 
 /* ------------------------- Backend only: N/A until connected ------------------------- */
