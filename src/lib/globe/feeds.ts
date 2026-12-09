@@ -6,7 +6,6 @@
 import { IMAGERY, type ImageryId } from "./layers";
 import { countriesIn } from "./countries";
 import { fetchOpenWaters } from "./openwaters";
-import { rememberShips } from "./shipMemory";
 import { ECONOMIES, GEO_QUERY, LABOR_QUERY, WEATHER_SITES } from "./sites";
 import type { GlobePoint, LayerPayload } from "./types";
 
@@ -55,7 +54,7 @@ type DtLocations = {
 };
 type DtVessel = { mmsi: number; name: string; imo: number; shipType: number; destination: string; draught: number };
 
-type ShipPayload = { ships: LiveShip[]; updated: string; source: string; coverage: string; error?: string; memoryError?: string };
+type ShipPayload = { ships: LiveShip[]; updated: string; source: string; coverage: string; error?: string };
 
 /**
  * Live ships: Open Waters for the world's main shipping areas, plus Digitraffic for the
@@ -72,9 +71,7 @@ export async function fetchLiveShips(): Promise<ShipPayload> {
       else if (s.time > b.time) merged.set(s.mmsi, { ...b, lat: s.lat, lng: s.lng, sog: s.sog, cog: s.cog, heading: s.heading, navStat: s.navStat, time: s.time });
     }
   }
-  // Ships that left receiver range in the last day, from the Supabase memory if set.
-  const memory = await rememberShips(merged);
-  const ships = [...merged.values(), ...memory.extra];
+  const ships = [...merged.values()];
   const newest = ships.reduce((m, s) => Math.max(m, s.time), 0);
   const errors = [world.status === "rejected" ? msg(world.reason) : "", baltic.status === "fulfilled" ? baltic.value.error ?? "" : msg(baltic.reason)].filter(Boolean);
   return {
@@ -83,7 +80,6 @@ export async function fetchLiveShips(): Promise<ShipPayload> {
     source: "Open Waters AIS (openwaters.io; AISHub, aisstream and others) + Fintraffic Digitraffic (CC BY 4.0)",
     coverage: world.status === "fulfilled" ? "Main shipping areas worldwide, near shore" : "Baltic Sea and approaches",
     error: ships.length ? undefined : errors.join("; ") || undefined,
-    ...(memory.error ? { memoryError: memory.error } : {}),
   };
 }
 

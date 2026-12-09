@@ -35,7 +35,7 @@ Ground rules: no border radius except round icon buttons and dots, no shadows, n
 
 Pages read data through `src/lib/data/index.ts`. Market data (indices, heat map, world markets, quotes, candles) is live from Yahoo Finance, or Alpaca when its keys are set. News, fundamentals, earnings and US economic data come from Finnhub and Alpha Vantage free keys (`FINNHUB_API_KEY`, `ALPHA_VANTAGE_API_KEY`), with Yahoo as the keyless fallback for headlines. Strategies, funds and alerts show **N/A** until `DEPTH_API_URL` points at the Depth1.0 backend. The backend contract, environment variables and live WebSocket format are in [`docs/BACKEND-API.md`](docs/BACKEND-API.md).
 
-Set `DASHBOARD_PASSWORD` in the hosting environment to turn on the password page. Ships come from Open Waters (openwaters.io) and Digitraffic. Set `OPENWATERS_TOKEN` (Open Waters World plan) to cover the whole globe instead of the preset shipping areas. Set `SUPABASE_URL` and `SUPABASE_ANON_KEY` (a free Supabase project with `supabase/ship_memory.sql` applied) to remember ships for 24 hours after they leave receiver range.
+Set `DASHBOARD_PASSWORD` in the hosting environment to turn on the password page. Ships come from Open Waters (openwaters.io) and Digitraffic. Set `OPENWATERS_TOKEN` (Open Waters World plan) to cover the whole globe instead of the preset shipping areas.
 
 ## Develop
 
