@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Metric, Panel } from "@/components/matrix";
-import { TickerChart } from "@/components/market/TickerChart";
+import { IndicatorChart } from "@/components/charts/IndicatorChart";
+import { IntradayVwapChart } from "@/components/charts/IntradayVwapChart";
+import { SignalList } from "@/components/signals/SignalList";
+import { analyze } from "@/lib/signals";
 import { SymbolSearch } from "@/components/market/SymbolSearch";
-import { getCandles, getHeatmap, getQuote, knownSymbols } from "@/lib/data";
+import { getCandles, getHeatmap, getIntraday, getQuote, knownSymbols } from "@/lib/data";
 import { compactUsd } from "@/lib/metrics";
 import { getCompanyNews, getEarningsHistory, getFundamentals, researchSources } from "@/lib/data/research";
 import { NewsList } from "@/components/research/NewsList";
@@ -88,8 +91,21 @@ async function Ticker({ params }: { params: Promise<{ symbol: string }> }) {
         </dl>
       </Panel>
 
-      <Panel title={`${symbol} · price and volume`} className="col-span-12 lg:col-span-8">
-        <TickerChart daily={daily} weekly={weekly} />
+      <Panel title={`${symbol} · price, indicators and volume`} className="col-span-12 lg:col-span-8">
+        <IndicatorChart daily={daily} weekly={weekly} />
+      </Panel>
+
+      <Panel title={`${symbol} · today · 5-minute bars with session VWAP`} className="col-span-12 lg:col-span-8">
+        <Suspense fallback={<p className="label">Loading intraday</p>}>
+          <Intraday symbol={symbol} />
+        </Suspense>
+      </Panel>
+
+      <Panel title="Signals · daily" className="col-span-12 lg:col-span-4">
+        {(() => {
+          const report = analyze(daily);
+          return report ? <SignalList report={report} /> : <p className="text-sm text-secondary">Not enough history for signals.</p>;
+        })()}
       </Panel>
 
       <Panel title={`${symbol} · news`} className="col-span-12 lg:col-span-6">
@@ -138,4 +154,8 @@ async function CompanyEarnings({ symbol }: { symbol: string }) {
   const { quarters, source } = await getEarningsHistory(symbol);
   if (!quarters.length) return <p className="text-sm text-secondary">Earnings history is unavailable right now.</p>;
   return <EarningsHistory quarters={quarters} source={source} />;
+}
+
+async function Intraday({ symbol }: { symbol: string }) {
+  return <IntradayVwapChart bars={await getIntraday(symbol)} />;
 }

@@ -8,6 +8,8 @@
  */
 import { cacheLife } from "next/cache";
 import { liveCandles, liveQuotes } from "../market";
+import { yahooIntraday } from "../market/yahoo";
+import { analyze, type SignalReport } from "../signals";
 import * as mock from "./mock";
 import type { AlertEvent, AlertRule, Candle, FundSnapshot, HeatmapStock, Investor, Quote, Strategy, StrategyDetail, WorldMarket } from "./types";
 import { DEFAULT_WATCHLIST, INDEX_ETFS, MACRO, OTHER_ETFS, UNIVERSE } from "./universe";
@@ -102,6 +104,39 @@ export async function getMacro() {
     group,
     quotes: quotes.filter((q) => MACRO.find((m) => m.symbol === q.symbol)?.group === group),
   }));
+}
+
+/** Today's 5-minute bars. Empty when the feed is unavailable (no sample fallback). */
+export async function getIntraday(symbol: string): Promise<Candle[]> {
+  "use cache";
+  cacheLife("minutes");
+  try {
+    return await yahooIntraday(symbol);
+  } catch (err) {
+    console.error(`[market] intraday ${symbol}:`, (err as Error).message);
+    return [];
+  }
+}
+
+export type ScanRow = SignalReport & { symbol: string; name: string; sector: string; live: boolean };
+
+/** Runs the signal rules over daily candles for every tracked stock. Refreshed every 15 minutes. */
+export async function getSignalScan(): Promise<ScanRow[]> {
+  "use cache";
+  cacheLife({ stale: 300, revalidate: 900, expire: 3600 });
+  const rows: ScanRow[] = [];
+  const queue = [...UNIVERSE];
+  await Promise.all(
+    Array.from({ length: 6 }, async () => {
+      for (let u = queue.shift(); u; u = queue.shift()) {
+        const [symbol, name, sector] = u;
+        const { candles, source } = await liveCandles(symbol, "1D");
+        const report = analyze(candles);
+        if (report) rows.push({ symbol, name, sector, live: source === "live", ...report });
+      }
+    }),
+  );
+  return rows.sort((a, b) => b.score - a.score || a.symbol.localeCompare(b.symbol));
 }
 
 export function knownSymbols() {
