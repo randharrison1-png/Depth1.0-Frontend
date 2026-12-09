@@ -9,7 +9,7 @@
 import { cacheLife } from "next/cache";
 import { liveCandles, liveQuotes } from "../market";
 import * as mock from "./mock";
-import type { AlertEvent, AlertRule, Candle, FundSnapshot, HeatmapStock, Investor, Quote, Strategy, StrategyDetail, Vessel, WorldMarket } from "./types";
+import type { AlertEvent, AlertRule, Candle, FundSnapshot, HeatmapStock, Investor, Quote, Strategy, StrategyDetail, WorldMarket } from "./types";
 import { DEFAULT_WATCHLIST, INDEX_ETFS, MACRO, OTHER_ETFS, UNIVERSE } from "./universe";
 
 export type { AlertEvent, AlertRule, Candle, FundSnapshot, HeatmapStock, Investor, Quote, Strategy, StrategyDetail, WorldMarket } from "./types";
@@ -146,10 +146,3 @@ export async function getAlerts(): Promise<{ rules: AlertRule[]; events: AlertEv
   return fromBackend("/alerts", { rules: [], events: [] });
 }
 
-/* ------------------------------------ Shipping ------------------------------------ */
-
-export async function getFleet(): Promise<Vessel[]> {
-  "use cache";
-  cacheLife("minutes");
-  return mock.mockFleet();
-}
