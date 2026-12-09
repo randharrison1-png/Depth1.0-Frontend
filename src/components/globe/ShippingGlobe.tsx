@@ -11,6 +11,7 @@ import { LAYER_BY_ID } from "@/lib/globe/layers";
 import type { GlobePoint } from "@/lib/globe/types";
 import { colors } from "@/lib/theme";
 import { GLYPH_INDEX, makeFeatureMaterial } from "./featurePoints";
+import { makeLandDots, makeOutlines, type LandFeature } from "./landLayer";
 import { deadReckon, destination, drawHeading, makeShipMaterial, shipSize } from "./shipMarkers";
 
 export type ShipCategory = LiveShip["category"];
@@ -31,6 +32,13 @@ type Props = {
   backdrop: string | null;
   focus: { lat: number; lng: number; altitude?: number } | null;
 };
+
+// Stable accessors: new functions on every render would make react-globe.gl rebuild the layer.
+const pathLat = (p: unknown) => (p as [number, number])[0];
+const pathLng = (p: unknown) => (p as [number, number])[1];
+const pathColor = (d: object) => (d as GlobePathLine).color;
+const pathDash = (d: object) => ((d as GlobePathLine).dash ? 0.02 : 1);
+const pathGap = (d: object) => ((d as GlobePathLine).dash ? 0.015 : 0);
 
 export const SHIP_TONE: Record<ShipCategory, string> = { tanker: "#F5F5F5", cargo: "#9A9A9A", other: "#5E5E5E" };
 const RED = new THREE.Color(colors.signalRed);
@@ -58,9 +66,37 @@ const land = {
     })
     .filter((f) => f.geometry.type !== "MultiPolygon" || f.geometry.coordinates.length > 0),
 };
-// Antarctica's main polygon wraps the pole and makes the hex library throw at finer
-// resolutions, so it gets only an outline, no dots.
-const landDots = { features: land.features.filter((f) => f.properties.name !== "Antarctica") };
+
+/** Below this camera altitude the dot grid gives way to detailed 1:50m coastlines. */
+const CLOSE_ALT = 0.3;
+
+type Land = { group: THREE.Group; dots: THREE.Points | null; coarse: THREE.LineSegments | null; fine: THREE.LineSegments | null; fineRequested: boolean };
+
+/** Builds the land on first use, and shows dots and outlines to suit the zoom. */
+function frameLand(land_: Land, g: GlobeMethods, alt: number, height: number) {
+  const coords = (lat: number, lng: number, a: number) => g.getCoords(lat, lng, a);
+  if (!land_.dots) {
+    land_.dots = makeLandDots(land.features as LandFeature[], coords, "#4a4a4a");
+    land_.coarse = makeOutlines(land.features as LandFeature[], coords, "#4a4a4a");
+    land_.group.add(land_.dots, land_.coarse);
+  }
+  const close = alt < CLOSE_ALT;
+  if (alt < CLOSE_ALT * 1.7 && !land_.fineRequested) {
+    land_.fineRequested = true;
+    import("world-atlas/countries-50m.json").then((m) => {
+      const topo = (m.default ?? m) as unknown as Topology;
+      const fc = feature(topo, topo.objects.countries) as unknown as { features: LandFeature[] };
+      land_.fine = makeOutlines(fc.features, coords, "#777777");
+      land_.group.add(land_.fine);
+    });
+  }
+  const cam = g.camera() as THREE.PerspectiveCamera;
+  (land_.dots.material as THREE.ShaderMaterial).uniforms.uScale.value = (height * Math.min(2, window.devicePixelRatio || 1)) / (2 * Math.tan((cam.fov * Math.PI) / 360));
+  land_.dots.visible = !close;
+  if (land_.coarse) land_.coarse.visible = !(close && land_.fine);
+  if (land_.fine) land_.fine.visible = close;
+  return close;
+}
 
 // Scene mutations live outside the component so React's compiler treats them as external updates.
 function writeFeatures(obj: THREE.Points, features: GlobePoint[], g: GlobeMethods) {
@@ -107,9 +143,8 @@ type Live = { ships: LiveShip[]; lat: Float32Array; lng: Float32Array; visible: 
 const lastFrame = new WeakMap<THREE.Points, { t: number; key: string; n: number }>();
 
 /** Moves every ship to its dead-reckoned position and, up close, turns it to its heading. */
-function frameShips(obj: THREE.Points, sel: THREE.Points, live: Live, g: GlobeMethods) {
+function frameShips(obj: THREE.Points, sel: THREE.Points, live: Live, g: GlobeMethods, alt: number) {
   const mat = obj.material as THREE.ShaderMaterial;
-  const alt = g.pointOfView().altitude;
   const size = shipSize(alt);
   const detail = size >= 9;
   mat.uniforms.size.value = size;
@@ -123,6 +158,8 @@ function frameShips(obj: THREE.Points, sel: THREE.Points, live: Live, g: GlobeMe
   const last = lastFrame.get(obj);
   if (last && now - last.t < 200 && last.key === key && last.n === live.ships.length) return;
   lastFrame.set(obj, { t: now, key, n: live.ships.length });
+  const cam = g.camera().position;
+  const camLen = cam.length();
   let selIdx = -1;
   for (let i = 0; i < live.ships.length; i++) {
     const s = live.ships[i];
@@ -136,7 +173,8 @@ function frameShips(obj: THREE.Points, sel: THREE.Points, live: Live, g: GlobeMe
     live.lng[i] = lng;
     const c = g.getCoords(lat, lng, 0.004);
     pos.setXYZ(i, c.x, c.y, c.z);
-    if (detail) {
+    // Up close only a few ships are on screen, so only those get turned to their heading.
+    if (detail && (c.x * cam.x + c.y * cam.y + c.z * cam.z) / (Math.hypot(c.x, c.y, c.z) * camLen) > 0.97) {
       const h = drawHeading(s);
       const [lat2, lng2] = destination(lat, lng, h, 0.5);
       const a = g.getScreenCoords(lat, lng, 0.004);
@@ -195,17 +233,6 @@ export default function ShippingGlobe({ ships, visibleCats, selectedShip, onSele
   const wrapRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 800, h: 600 });
   const [globeReady, setGlobeReady] = useState(false);
-  // Up close the dot grid gets coarse, so it gives way to detailed 1:50m coastlines.
-  const [close, setClose] = useState(false);
-  const [detailLand, setDetailLand] = useState<typeof land.features | null>(null);
-  useEffect(() => {
-    if (!close || detailLand) return;
-    import("world-atlas/countries-50m.json").then((m) => {
-      const topo = (m.default ?? m) as unknown as Topology;
-      setDetailLand((feature(topo, topo.objects.countries) as unknown as typeof rawLand).features);
-    });
-  }, [close, detailLand]);
-
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
@@ -218,11 +245,15 @@ export default function ShippingGlobe({ ships, visibleCats, selectedShip, onSele
   const scene = useMemo(() => {
     const shipPts = new THREE.Points(new THREE.BufferGeometry(), makeShipMaterial());
     shipPts.frustumCulled = false;
+    shipPts.raycast = () => {}; // ships are picked by onGlobeClick, not by raycasting thousands of points
     shipPts.renderOrder = 2;
     const featurePts = new THREE.Points(new THREE.BufferGeometry(), makeFeatureMaterial());
     featurePts.frustumCulled = false;
+    featurePts.raycast = () => {};
     featurePts.renderOrder = 2;
-    return { shipPts, featurePts, shipSel: ringMarker(16), featureSel: ringMarker(18) };
+    const landGroup = new THREE.Group();
+    const land_: Land = { group: landGroup, dots: null, coarse: null, fine: null, fineRequested: false };
+    return { shipPts, featurePts, shipSel: ringMarker(16), featureSel: ringMarker(18), land: land_ };
   }, []);
 
   // Latest ship state for the animation loop.
@@ -235,16 +266,25 @@ export default function ShippingGlobe({ ships, visibleCats, selectedShip, onSele
     liveRef.current = { ...liveRef.current, visible: visibleCats, selected: selectedShip };
   }, [visibleCats, selectedShip]);
 
+  const heightRef = useRef(600);
   useEffect(() => {
+    heightRef.current = size.h;
+  }, [size.h]);
+  useEffect(() => {
+    if (!globeReady) return;
     let raf = 0;
     const frame = () => {
       const g = globeRef.current;
-      if (g) frameShips(scene.shipPts, scene.shipSel, liveRef.current, g);
+      if (g) {
+        const alt = g.pointOfView().altitude;
+        frameLand(scene.land, g, alt, heightRef.current);
+        frameShips(scene.shipPts, scene.shipSel, liveRef.current, g, alt);
+      }
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [scene]);
+  }, [scene, globeReady]);
 
   useEffect(() => {
     const g = globeRef.current;
@@ -257,7 +297,7 @@ export default function ShippingGlobe({ ships, visibleCats, selectedShip, onSele
     placeMarker(scene.featureSel, selectedFeature ? g.getCoords(selectedFeature.lat, selectedFeature.lng, 0.008) : null);
   }, [selectedFeature, scene, globeReady]);
 
-  const layer = useMemo(() => [{ id: "ships" }, { id: "shipSel" }, { id: "features" }, { id: "featureSel" }], []);
+  const layer = useMemo(() => [{ id: "land" }, { id: "ships" }, { id: "shipSel" }, { id: "features" }, { id: "featureSel" }], []);
 
   const onReady = () => {
     const g = globeRef.current;
@@ -339,6 +379,14 @@ export default function ShippingGlobe({ ships, visibleCats, selectedShip, onSele
   };
   const onLayerClick = (_o: object, _e: MouseEvent, c: { lat: number; lng: number }) => handleClick(c);
 
+  const threeObject = useMemo(
+    () => (d: object) => {
+      const id = (d as { id: string }).id;
+      return id === "land" ? scene.land.group : id === "ships" ? scene.shipPts : id === "shipSel" ? scene.shipSel : id === "features" ? scene.featurePts : scene.featureSel;
+    },
+    [scene],
+  );
+
   return (
     <div ref={wrapRef} className="absolute inset-0">
       <Globe
@@ -351,37 +399,19 @@ export default function ShippingGlobe({ ships, visibleCats, selectedShip, onSele
         globeMaterial={globeMaterial}
         onGlobeReady={onReady}
         onGlobeClick={handleClick}
-        onPolygonClick={onLayerClick}
-        onHexPolygonClick={onLayerClick}
         onPathClick={onLayerClick}
-        onZoom={(pov: { altitude: number }) => setClose(pov.altitude < 0.3)}
-        hexPolygonsData={close ? [] : landDots.features}
-        hexPolygonResolution={4}
-        hexPolygonMargin={0.55}
-        hexPolygonUseDots
-        hexPolygonColor={() => "#4a4a4a"}
-        hexPolygonAltitude={0.002}
-        polygonsData={close && detailLand ? detailLand : land.features}
-        polygonCapColor={() => "rgba(0,0,0,0)"}
-        polygonSideColor={() => "rgba(0,0,0,0)"}
-        polygonStrokeColor={() => (close ? "#777777" : "#4a4a4a")}
-        polygonAltitude={0.003}
-        polygonsTransitionDuration={0}
         pathsData={paths}
         pathPoints="coords"
-        pathPointLat={(p: unknown) => (p as [number, number])[0]}
-        pathPointLng={(p: unknown) => (p as [number, number])[1]}
+        pathPointLat={pathLat}
+        pathPointLng={pathLng}
         pathPointAlt={0.004}
-        pathColor={(d: object) => (d as GlobePathLine).color}
+        pathColor={pathColor}
         pathStroke={null}
-        pathDashLength={(d: object) => ((d as GlobePathLine).dash ? 0.02 : 1)}
-        pathDashGap={(d: object) => ((d as GlobePathLine).dash ? 0.015 : 0)}
+        pathDashLength={pathDash}
+        pathDashGap={pathGap}
         pathTransitionDuration={0}
         customLayerData={layer}
-        customThreeObject={(d: object) => {
-          const id = (d as { id: string }).id;
-          return id === "ships" ? scene.shipPts : id === "shipSel" ? scene.shipSel : id === "features" ? scene.featurePts : scene.featureSel;
-        }}
+        customThreeObject={threeObject}
       />
       {backdropState === "loading" && <p className="label pointer-events-none absolute bottom-9 left-3">Loading satellite image</p>}
       {backdropState === "error" && <p className="label pointer-events-none absolute bottom-9 left-3 text-signal">Satellite image unavailable right now</p>}
