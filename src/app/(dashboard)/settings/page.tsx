@@ -6,15 +6,20 @@ export const metadata = { title: "Depth1.0 · Settings" };
 
 const FEEDS = [
   { name: "Depth1.0 backend", env: "DEPTH_API_URL", role: "Strategies, fund, investors, alerts" },
-  { name: "Live relay WebSocket", env: "NEXT_PUBLIC_RELAY_WS_URL", role: "Live quotes and vessel positions" },
-  { name: "Alpaca market data", env: "(backend)", role: "Live IEX quotes, candles, S&P snapshots" },
-  { name: "Finnhub", env: "(backend)", role: "Quotes and company news" },
-  { name: "Alpha Vantage", env: "(backend)", role: "Fundamentals and earnings, daily" },
-  { name: "aisstream.io", env: "(backend)", role: "AIS vessel positions" },
+  { name: "Yahoo Finance (public)", env: "(no key)", role: "Indices, world markets; US stocks when Alpaca is not set" },
+  { name: "Alpaca market data", env: "ALPACA_API_KEY_ID", role: "US stock quotes, intraday bars, daily candles" },
+  { name: "Live relay WebSocket", env: "NEXT_PUBLIC_RELAY_WS_URL", role: "Streaming quotes (optional; pages poll every 15s without it)" },
 ];
 
 export default function SettingsPage() {
-  const configured = (env: string) => (env === "DEPTH_API_URL" ? Boolean(process.env.DEPTH_API_URL) : env === "NEXT_PUBLIC_RELAY_WS_URL" ? Boolean(process.env.NEXT_PUBLIC_RELAY_WS_URL) : null);
+  const configured = (env: string) =>
+    env === "DEPTH_API_URL"
+      ? Boolean(process.env.DEPTH_API_URL)
+      : env === "NEXT_PUBLIC_RELAY_WS_URL"
+        ? Boolean(process.env.NEXT_PUBLIC_RELAY_WS_URL)
+        : env === "ALPACA_API_KEY_ID"
+          ? Boolean(process.env.ALPACA_API_KEY_ID && process.env.ALPACA_API_SECRET_KEY)
+          : true;
   return (
     <div className="grid grid-cols-12 gap-[var(--grid-gap)] p-[var(--grid-gap)]">
       <h1 className="label col-span-12 text-primary!">Settings</h1>
@@ -37,7 +42,7 @@ export default function SettingsPage() {
                   <td className="numeric-data py-2 text-xs text-secondary">{f.env}</td>
                   <td className="py-2 text-secondary">{f.role}</td>
                   <td className="py-2 text-right">
-                    <StatusIndicator status={c ? "live" : "idle"}>{c === null ? "Via backend" : c ? "Connected" : "Sample data"}</StatusIndicator>
+                    <StatusIndicator status={c ? "live" : "idle"}>{c ? "Connected" : "Not set"}</StatusIndicator>
                   </td>
                 </tr>
               );

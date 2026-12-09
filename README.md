@@ -33,7 +33,7 @@ Ground rules: no border radius except round icon buttons and dots, no shadows, n
 
 ## Data
 
-Pages read data through `src/lib/data/index.ts`. Until `DEPTH_API_URL` points at the Depth1.0 backend, every page shows **sample data** (a "Sample data" tag shows in the header). The backend contract, environment variables and live WebSocket format are in [`docs/BACKEND-API.md`](docs/BACKEND-API.md).
+Pages read data through `src/lib/data/index.ts`. Market data (indices, heat map, world markets, quotes, candles) is live from Yahoo Finance, or Alpaca when its keys are set. Strategies, funds and alerts show **N/A** until `DEPTH_API_URL` points at the Depth1.0 backend. The backend contract, environment variables and live WebSocket format are in [`docs/BACKEND-API.md`](docs/BACKEND-API.md).
 
 Set `DASHBOARD_PASSWORD` in the hosting environment to turn on the password page.
 

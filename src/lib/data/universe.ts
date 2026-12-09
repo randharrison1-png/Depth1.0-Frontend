@@ -98,17 +98,20 @@ export const UNIVERSE: UniverseRow[] = [
   ["FCX", "Freeport-McMoRan", "Materials", 65, 45],
 ];
 
-/** Index and market stand-in ETFs. */
+/** US indices (Yahoo symbols). Prices are only used if the live feed is down. */
 export const INDEX_ETFS: { symbol: string; name: string; index: string; price: number }[] = [
-  { symbol: "SPY", name: "SPDR S&P 500 ETF", index: "S&P 500", price: 684 },
-  { symbol: "QQQ", name: "Invesco QQQ", index: "Nasdaq 100", price: 620 },
-  { symbol: "IWM", name: "iShares Russell 2000", index: "Russell 2000", price: 248 },
-  { symbol: "DIA", name: "SPDR Dow Jones ETF", index: "Dow Jones", price: 478 },
+  { symbol: "^GSPC", name: "S&P 500", index: "S&P 500", price: 6800 },
+  { symbol: "^IXIC", name: "Nasdaq Composite", index: "Nasdaq", price: 23000 },
+  { symbol: "^RUT", name: "Russell 2000", index: "Russell 2000", price: 2450 },
+  { symbol: "^DJI", name: "Dow Jones Industrial Average", index: "Dow Jones", price: 47500 },
+];
+
+export const WORLD_INDICES: { symbol: string; name: string; price: number }[] = [
+  { symbol: "^FTSE", name: "FTSE 100", price: 9700 },
+  { symbol: "^N225", name: "Nikkei 225", price: 50000 },
 ];
 
 export const OTHER_ETFS: { symbol: string; name: string; price: number }[] = [
-  { symbol: "EWU", name: "iShares MSCI United Kingdom", price: 41 },
-  { symbol: "EWJ", name: "iShares MSCI Japan", price: 79 },
   { symbol: "USO", name: "United States Oil Fund", price: 72 },
   { symbol: "BNO", name: "United States Brent Oil Fund", price: 30 },
   { symbol: "UNG", name: "United States Natural Gas Fund", price: 15 },

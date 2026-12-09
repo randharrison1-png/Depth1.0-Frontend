@@ -8,3 +8,4 @@ export { PnlBars } from "./PnlBars";
 export { PositionsTable, type PositionRow } from "./DataTable";
 export { Metric } from "./Metric";
 export { Clock } from "./Clock";
+export { NotAvailable } from "./NotAvailable";

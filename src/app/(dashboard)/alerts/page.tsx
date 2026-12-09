@@ -1,4 +1,4 @@
-import { Panel } from "@/components/matrix";
+import { NotAvailable, Panel } from "@/components/matrix";
 import { getAlerts } from "@/lib/data";
 
 export const metadata = { title: "Depth1.0 · Alerts" };
@@ -10,6 +10,7 @@ export default async function AlertsPage() {
       <h1 className="label col-span-12 text-primary!">Alerts</h1>
 
       <Panel title="Recent alerts" className="col-span-12 xl:col-span-7">
+        {!events.length && <NotAvailable what="Alerts will appear once the Depth1.0 backend is connected." />}
         <ol className="log flex flex-col">
           {events.map((e) => (
             <li key={e.id} className="flex gap-4 border-b border-border/60 py-2">
@@ -22,7 +23,8 @@ export default async function AlertsPage() {
       </Panel>
 
       <Panel title="Rules" className="col-span-12 xl:col-span-5">
-        <table className="w-full border-collapse text-[13px]">
+        {!rules.length && <NotAvailable what="Alert rules are stored by the backend." />}
+        <table className={`w-full border-collapse text-[13px] ${rules.length ? "" : "hidden"}`}>
           <thead>
             <tr className="border-b border-border">
               {["Type", "Target", "Condition", "On"].map((h, i) => (

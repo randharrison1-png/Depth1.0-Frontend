@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { DotLine, Panel } from "@/components/matrix";
+import { DotLine, NotAvailable, Panel } from "@/components/matrix";
 import { CorrelationMatrix } from "@/components/charts/svg";
 import { EquityChart } from "@/components/charts/EquityChart";
 import { StrategyStatusTag } from "@/components/strategy/StatusTag";
@@ -10,6 +10,17 @@ export const metadata = { title: "Depth1.0 · Strategies" };
 
 export default async function StrategiesPage() {
   const details = await getAllStrategyDetails();
+  if (!details.length)
+    return (
+      <div className="grid grid-cols-12 gap-[var(--grid-gap)] p-[var(--grid-gap)]">
+        <h1 className="label col-span-12 text-primary!">Strategies</h1>
+        {["Scoreboard", "Cumulative return", "Correlation of daily returns"].map((t) => (
+          <Panel key={t} title={t} className="col-span-12 lg:col-span-4">
+            <NotAvailable what="Strategy results will appear once the Depth1.0 backend is connected." />
+          </Panel>
+        ))}
+      </div>
+    );
   const rows = details.map((d) => ({ ...d, m: computeMetrics(d.equity, d.trades) }));
   const rets = rows.map((r) => dailyReturns(r.equity.map((p) => p.equity)));
   const matrix = rets.map((a) => rets.map((b) => correlation(a, b)));

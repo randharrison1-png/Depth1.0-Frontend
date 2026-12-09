@@ -1,6 +1,9 @@
 # Backend API contract
 
-The dashboard reads everything through `src/lib/data/index.ts`. When `DEPTH_API_URL` is set, each getter calls the Depth1.0 backend at the path below. When it is not set, or a call fails, the page falls back to sample data from `src/lib/data/mock.ts`, so pages never break while the backend is being built.
+The dashboard reads everything through `src/lib/data/index.ts`.
+
+- **Market data is live today** without the backend: `src/lib/market` uses Alpaca (when `ALPACA_API_KEY_ID` and `ALPACA_API_SECRET_KEY` are set) for US stocks and Yahoo Finance's public chart endpoint for indices and as the keyless default. Browsers poll `/api/quotes` every 15 seconds. A symbol whose feed fails shows a sample value and is marked SAMPLE.
+- **Strategies, fund, investors and alerts** come only from the backend. Until `DEPTH_API_URL` is set those pages show N/A.
 
 All responses are JSON. Shapes are the TypeScript types in `src/lib/data/types.ts`. Dates are `YYYY-MM-DD`, times are ISO 8601. If `DEPTH_API_KEY` is set, it is sent as `Authorization: Bearer <key>`.
 
@@ -9,9 +12,10 @@ All responses are JSON. Shapes are the TypeScript types in `src/lib/data/types.t
 | Variable | Where | Purpose |
 |---|---|---|
 | `DASHBOARD_PASSWORD` | Frontend server | Shared password for the whole site. Unset = no password (local development only). |
-| `DEPTH_API_URL` | Frontend server | Base URL of the Depth1.0 backend, for example `https://api.example.com/v1`. Unset = sample data. |
+| `DEPTH_API_URL` | Frontend server | Base URL of the Depth1.0 backend, for example `https://api.example.com/v1`. Unset = strategies and funds show N/A. |
+| `ALPACA_API_KEY_ID`, `ALPACA_API_SECRET_KEY` | Frontend server | Optional. Alpaca market data for US stocks; without them Yahoo Finance is used. |
 | `DEPTH_API_KEY` | Frontend server | Optional bearer token for the backend. |
-| `NEXT_PUBLIC_RELAY_WS_URL` | Browser | WebSocket for live quotes. Unset = simulated ticks. |
+| `NEXT_PUBLIC_RELAY_WS_URL` | Browser | Optional WebSocket for streaming quotes. Unset = poll `/api/quotes` every 15 seconds. |
 
 Data-provider keys (Alpaca, Finnhub, Alpha Vantage, aisstream.io) live only in the backend or relay, never in this app.
 

@@ -4,29 +4,32 @@ import { useEffect, useState } from "react";
 import type { Quote } from "./data/types";
 
 const RELAY = process.env.NEXT_PUBLIC_RELAY_WS_URL;
+const POLL_MS = 15_000;
 
 /**
  * Keeps quotes live.
  * With NEXT_PUBLIC_RELAY_WS_URL set, it subscribes to the relay WebSocket, which sends
  * messages like {"type":"quote","symbol":"AAPL","price":261.2} (see docs/BACKEND-API.md).
- * Without it, prices drift a little every few seconds so the page shows how live updates look.
+ * Without it, it polls /api/quotes every 15 seconds.
  */
-export function useLiveQuotes(initial: Quote[]) {
+export function useLiveQuotes<T extends Quote>(initial: T[]) {
   const [quotes, setQuotes] = useState(initial);
 
   useEffect(() => {
-    const apply = (symbol: string, price: number) =>
-      setQuotes((prev) =>
-        prev.map((q) => {
-          if (q.symbol !== symbol) return q;
-          const prevClose = q.price - q.change;
-          return { ...q, price, change: price - prevClose, changePct: ((price - prevClose) / prevClose) * 100, intraday: [...q.intraday.slice(1), price] };
-        }),
-      );
+    const symbols = initial.map((q) => q.symbol);
+    if (!symbols.length) return;
 
     if (RELAY) {
+      const apply = (symbol: string, price: number) =>
+        setQuotes((prev) =>
+          prev.map((q) => {
+            if (q.symbol !== symbol) return q;
+            const prevClose = q.price - q.change;
+            return { ...q, price, change: price - prevClose, changePct: ((price - prevClose) / prevClose) * 100 };
+          }),
+        );
       const ws = new WebSocket(RELAY);
-      ws.onopen = () => ws.send(JSON.stringify({ type: "subscribe", symbols: initial.map((q) => q.symbol) }));
+      ws.onopen = () => ws.send(JSON.stringify({ type: "subscribe", symbols }));
       ws.onmessage = (ev) => {
         try {
           const msg = JSON.parse(ev.data);
@@ -38,17 +41,25 @@ export function useLiveQuotes(initial: Quote[]) {
       return () => ws.close();
     }
 
-    const id = setInterval(() => {
-      setQuotes((prev) =>
-        prev.map((q) => {
-          if (Math.random() > 0.35) return q;
-          const price = q.price * (1 + (Math.random() - 0.5) * 0.0016);
-          const prevClose = q.price - q.change;
-          return { ...q, price, change: price - prevClose, changePct: ((price - prevClose) / prevClose) * 100 };
-        }),
-      );
-    }, 2000);
-    return () => clearInterval(id);
+    let stopped = false;
+    const poll = async () => {
+      if (document.hidden) return;
+      try {
+        const res = await fetch(`/api/quotes?symbols=${encodeURIComponent(symbols.join(","))}`, { cache: "no-store" });
+        if (!res.ok) return;
+        const fresh: Quote[] = await res.json();
+        if (stopped) return;
+        const bySymbol = new Map(fresh.map((q) => [q.symbol, q]));
+        setQuotes((prev) => prev.map((q) => (bySymbol.has(q.symbol) ? { ...q, ...bySymbol.get(q.symbol)!, name: q.name } : q)));
+      } catch {
+        /* keep the last good values */
+      }
+    };
+    const id = setInterval(poll, POLL_MS);
+    return () => {
+      stopped = true;
+      clearInterval(id);
+    };
   }, [initial]);
 
   return quotes;

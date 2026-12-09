@@ -5,6 +5,7 @@ import { QuoteTable } from "@/components/market/QuoteTable";
 import { WorldMarkets } from "@/components/market/WorldMarkets";
 import { SymbolSearch } from "@/components/market/SymbolSearch";
 import { getHeatmap, getIndices, getQuotes, getWatchlist, getWorldMarkets, knownSymbols } from "@/lib/data";
+import { marketSource } from "@/lib/market";
 
 export const metadata = { title: "Depth1.0 · Markets" };
 
@@ -23,7 +24,10 @@ export default async function MarketsPage() {
   return (
     <div className="grid grid-cols-12 gap-[var(--grid-gap)] p-[var(--grid-gap)]">
       <div className="col-span-12 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="label text-primary!">Markets · US equities</h1>
+        <h1 className="label text-primary!">
+          Markets · US equities ·{" "}
+          {indices.every((q) => q.source === "live") ? `Live · ${marketSource()}` : <span className="text-signal">Live feed unavailable, showing sample prices</span>}
+        </h1>
         <SymbolSearch symbols={knownSymbols()} />
       </div>
 
@@ -33,7 +37,7 @@ export default async function MarketsPage() {
 
       <Panel title="S&P 500 heat map · sized by market cap" meta={<HeatmapLegend />} className="col-span-12 xl:col-span-9">
         <Heatmap stocks={heatmap} />
-        <p className="text-[11px] text-secondary">Refreshes every minute from one multi-symbol snapshot request. Click a tile for the ticker page.</p>
+        <p className="text-[11px] text-secondary">Daily change refreshes every minute. Tile size is approximate market cap. Click a tile for the ticker page.</p>
       </Panel>
 
       <div className="col-span-12 flex flex-col gap-[var(--grid-gap)] xl:col-span-3">
