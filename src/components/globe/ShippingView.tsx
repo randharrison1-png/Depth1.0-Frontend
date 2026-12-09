@@ -22,12 +22,12 @@ const ShippingGlobe = dynamic(() => import("./ShippingGlobe"), {
 const CATS: { id: ShipCategory; label: string; tone: string }[] = [
   { id: "tanker", label: "Tankers", tone: "#F5F5F5" },
   { id: "cargo", label: "Cargo", tone: "#9A9A9A" },
-  { id: "other", label: "Type pending", tone: "#5E5E5E" },
+  { id: "other", label: "Type unknown", tone: "#5E5E5E" },
 ];
 const CAT_LABEL: Record<ShipCategory, string> = {
   tanker: "Tanker",
   cargo: "Cargo",
-  other: "Not yet broadcast",
+  other: "Type not reported",
 };
 const CAT_RANK: Record<ShipCategory, number> = {
   tanker: 0,

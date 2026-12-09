@@ -104,6 +104,8 @@ function writeShipAttributes(obj: THREE.Points, ships: LiveShip[]) {
 
 type Live = { ships: LiveShip[]; lat: Float32Array; lng: Float32Array; visible: Set<ShipCategory>; selected: string | null };
 
+const lastFrame = new WeakMap<THREE.Points, { t: number; key: string; n: number }>();
+
 /** Moves every ship to its dead-reckoned position and, up close, turns it to its heading. */
 function frameShips(obj: THREE.Points, sel: THREE.Points, live: Live, g: GlobeMethods) {
   const mat = obj.material as THREE.ShaderMaterial;
@@ -116,6 +118,11 @@ function frameShips(obj: THREE.Points, sel: THREE.Points, live: Live, g: GlobeMe
   const ang = obj.geometry.getAttribute("angle") as THREE.BufferAttribute | undefined;
   if (!pos || !ang || pos.count !== live.ships.length) return;
   const now = Date.now();
+  // With thousands of ships, recompute positions and headings 5 times a second, not every frame.
+  const key = `${detail}|${live.selected}|${live.visible.size}`;
+  const last = lastFrame.get(obj);
+  if (last && now - last.t < 200 && last.key === key && last.n === live.ships.length) return;
+  lastFrame.set(obj, { t: now, key, n: live.ships.length });
   let selIdx = -1;
   for (let i = 0; i < live.ships.length; i++) {
     const s = live.ships[i];
