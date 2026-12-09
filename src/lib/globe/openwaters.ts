@@ -8,8 +8,13 @@
  * the World plan, one request covers the whole globe.
  */
 import type { LiveShip } from "./feeds";
+import { along, parseEta, resolvePort, routeTo, type Port } from "./routing";
 
 const BASE = "https://ais.openwaters.io/v1/vessels";
+/** Open Waters keeps about 6 hours of last positions; older ships are dropped. */
+const MAX_AGE_S = 6 * 3600;
+/** Reports older than this mean the ship has left coverage, so we estimate where it is. */
+const STALE_MS = 30 * 60_000;
 const UA = "depth1-dashboard/1.0 (private market dashboard)";
 
 /** [minLat, minLon, maxLat, maxLon], each at most 100 square degrees. Baltic is left to Digitraffic. */
@@ -45,6 +50,7 @@ type OwFeature = {
     nav_status?: number;
     destination?: string;
     draught?: number;
+    eta?: string;
     seen: string;
   };
 };
@@ -52,7 +58,7 @@ type OwFeature = {
 async function getBox(bbox: string, token: string | undefined): Promise<OwFeature[]> {
   const headers: Record<string, string> = { "User-Agent": UA, Accept: "application/json" };
   if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(`${BASE}?bbox=${bbox}&kind=vessel`, { headers, signal: AbortSignal.timeout(20000), cache: "no-store" });
+  const res = await fetch(`${BASE}?bbox=${bbox}&kind=vessel&max_age=${MAX_AGE_S}`, { headers, signal: AbortSignal.timeout(20000), cache: "no-store" });
   if (!res.ok) throw new Error(`openwaters ${res.status} ${(await res.text()).slice(0, 80)}`);
   return ((await res.json()) as { features: OwFeature[] }).features ?? [];
 }
@@ -85,10 +91,57 @@ function toShip(f: OwFeature): LiveShip | null {
     destination: (p.destination || "").trim(),
     draughtM: p.draught ?? null,
     time: Date.parse(p.seen) || Date.now(),
+    eta: parseEta(p.eta, Date.now()),
   };
 }
 
-export async function fetchOpenWaters(token = process.env.OPENWATERS_TOKEN): Promise<{ ships: LiveShip[]; boxesFailed: number }> {
+const portCache = new Map<string, Port | null>();
+function portFor(dest: string) {
+  if (!portCache.has(dest)) {
+    portCache.set(dest, resolvePort(dest));
+    if (portCache.size > 20000) portCache.clear();
+  }
+  return portCache.get(dest)!;
+}
+
+/**
+ * Where a ship that left coverage probably is now: along the lanes from its last report
+ * toward its destination port, timed by its ETA when that gives a believable speed,
+ * otherwise by its last speed. Returns null when there is nothing sound to go on.
+ */
+export function estimate(s: LiveShip, now: number): LiveShip | null {
+  if (s.sog < 2 || s.navStat === 1 || s.navStat === 5) return null;
+  const port = portFor(s.destination);
+  if (!port) return null;
+  const route = routeTo([s.lng, s.lat], port.at);
+  if (!route || route.nm < 1) return null;
+  const hours = (now - s.time) / 3600_000;
+  let method: "eta" | "speed" = "speed";
+  let nm = s.sog * hours;
+  if (s.eta && s.eta > s.time) {
+    const impliedKn = route.nm / ((s.eta - s.time) / 3600_000);
+    if (impliedKn >= 3 && impliedKn <= 30) {
+      method = "eta";
+      nm = (route.nm * (now - s.time)) / (s.eta - s.time);
+    }
+  }
+  nm = Math.min(nm, route.nm);
+  const { at, course } = along(route.pts, nm);
+  const arrived = nm >= route.nm;
+  return {
+    ...s,
+    lat: Math.round(at[1] * 1e4) / 1e4,
+    lng: Math.round(at[0] * 1e4) / 1e4,
+    cog: Math.round(course),
+    heading: Math.round(course),
+    sog: arrived ? 0 : s.sog,
+    navStat: arrived ? 5 : s.navStat,
+    time: now,
+    estimated: { lastSeen: s.time, lastLat: s.lat, lastLng: s.lng, port: port.name, portLat: port.at[1], portLng: port.at[0], method },
+  };
+}
+
+export async function fetchOpenWaters(token = process.env.OPENWATERS_TOKEN): Promise<{ ships: LiveShip[]; boxesFailed: number; estimated: number }> {
   let features: OwFeature[] | null = null;
   let failed = 0;
   if (token) {
@@ -115,5 +168,18 @@ export async function fetchOpenWaters(token = process.env.OPENWATERS_TOKEN): Pro
     const s = toShip(f);
     if (s && (byMmsi.get(s.mmsi)?.time ?? 0) < s.time) byMmsi.set(s.mmsi, s);
   }
-  return { ships: [...byMmsi.values()], boxesFailed: failed };
+  const now = Date.now();
+  const ships: LiveShip[] = [];
+  let estimated = 0;
+  for (const s of byMmsi.values()) {
+    if (now - s.time <= STALE_MS) ships.push(s);
+    else {
+      const e = estimate(s, now);
+      if (e) {
+        ships.push(e);
+        estimated++;
+      }
+    }
+  }
+  return { ships, boxesFailed: failed, estimated };
 }

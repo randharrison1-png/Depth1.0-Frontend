@@ -38,8 +38,15 @@ export type LiveShip = {
   navStat: number;
   destination: string;
   draughtM: number | null;
-  /** Epoch ms of the position report. */
+  /** Epoch ms of the position report (or of the estimate, for estimated ships). */
   time: number;
+  /** Broadcast ETA at the destination, epoch ms, when known. */
+  eta?: number | null;
+  /**
+   * Set when the ship has left receiver coverage and its position is estimated along
+   * the shipping lanes from its last report toward its destination port.
+   */
+  estimated?: { lastSeen: number; lastLat: number; lastLng: number; port: string; portLat: number; portLng: number; method: "eta" | "speed" };
 };
 
 type DtLocations = {
