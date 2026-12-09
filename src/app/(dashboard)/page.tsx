@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { getEarningsCalendar, getMarketNews, researchSources } from "@/lib/data/research";
+import { getSignalScan } from "@/lib/data";
 import { EarningsCalendar } from "@/components/research/EarningsCalendar";
 import { NewsList } from "@/components/research/NewsList";
 import { DotLine, Gauge, Metric, NotAvailable, Panel, PnlBars } from "@/components/matrix";
@@ -110,6 +111,12 @@ export default async function OverviewPage() {
         {fund && <span className="numeric-data mt-auto text-[11px] text-secondary">ALLOCATED {compactUsd(fund.allocation.reduce((s, a) => s + a.amount, 0))}</span>}
       </Panel>
 
+      <Panel title="Signals · strongest and weakest" meta={<Link href="/signals" className="label hover:text-primary">Scanner →</Link>} className="col-span-12">
+        <Suspense fallback={<p className="label">Loading</p>}>
+          <SignalSummary />
+        </Suspense>
+      </Panel>
+
       <Panel title="Market headlines" meta={<Link href="/markets" className="label hover:text-primary">More →</Link>} className="col-span-12 xl:col-span-8">
         <Suspense fallback={<p className="label">Loading</p>}>
           <Headlines />
@@ -179,4 +186,61 @@ async function UpcomingEarnings() {
   const { rows, source } = await getEarningsCalendar();
   if (!source) return <p className="text-sm text-secondary">The earnings calendar is unavailable right now.</p>;
   return <EarningsCalendar rows={rows} source={source} limit={6} />;
+}
+
+async function SignalSummary() {
+  const rows = await getSignalScan();
+  if (!rows.length) return <p className="text-sm text-secondary">Signals are unavailable right now.</p>;
+  const up = rows.filter((r) => r.snapshot.trend === "up").length;
+  const fresh = rows.flatMap((r) => r.signals.filter((s) => s.barsAgo === 0 && s.bias !== "neutral").map((s) => ({ ...s, symbol: r.symbol })));
+  const list = (items: typeof rows) => (
+    <ul className="numeric-data flex flex-col text-[13px]">
+      {items.map((r) => (
+        <li key={r.symbol} className="flex items-center justify-between gap-2 border-b border-border/60 py-1.5">
+          <Link href={`/markets/${encodeURIComponent(r.symbol)}`} className="ticker hover:underline">
+            {r.symbol}
+          </Link>
+          <span className="truncate font-sans text-[11px] text-secondary">{r.signals[0]?.label ?? (r.snapshot.trend === "up" ? "Uptrend" : r.snapshot.trend === "down" ? "Downtrend" : "")}</span>
+          <span className={r.score < 0 ? "text-negative" : ""}>{r.score > 0 ? `+${r.score}` : r.score}</span>
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <div className="grid grid-cols-1 gap-[var(--grid-gap)] md:grid-cols-4">
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1">
+          <span className="label">In uptrend</span>
+          <span className="display-metric text-3xl">
+            {up}/{rows.length}
+          </span>
+        </div>
+        <div className="flex flex-col gap-1">
+          <span className="label">New signals today</span>
+          <span className="display-metric text-3xl">{fresh.length}</span>
+        </div>
+      </div>
+      <div>
+        <span className="label">Most bullish</span>
+        {list(rows.slice(0, 5))}
+      </div>
+      <div>
+        <span className="label">Most bearish</span>
+        {list([...rows].reverse().slice(0, 5))}
+      </div>
+      <div>
+        <span className="label">Today</span>
+        <ul className="flex flex-col text-[13px]">
+          {fresh.slice(0, 5).map((s) => (
+            <li key={`${s.symbol}-${s.kind}`} className="flex items-center gap-2 border-b border-border/60 py-1.5">
+              <span className={`inline-block h-2 w-2 shrink-0 rounded-full ${s.bias === "bear" ? "bg-signal" : "bg-primary"}`} />
+              <span className="ticker w-12 shrink-0">{s.symbol}</span>
+              <span className="truncate text-secondary">{s.label}</span>
+            </li>
+          ))}
+          {!fresh.length && <li className="py-1.5 text-secondary">No new signals today.</li>}
+        </ul>
+      </div>
+    </div>
+  );
 }

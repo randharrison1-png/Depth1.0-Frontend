@@ -3,6 +3,7 @@
 The dashboard reads everything through `src/lib/data/index.ts`.
 
 - **Market data is live today** without the backend: `src/lib/market` uses Alpaca (when `ALPACA_API_KEY_ID` and `ALPACA_API_SECRET_KEY` are set) for US stocks and Yahoo Finance's public chart endpoint for indices and as the keyless default. Browsers poll `/api/quotes` every 15 seconds. A symbol whose feed fails shows a sample value and is marked SAMPLE.
+- **Signals** (`src/lib/indicators.ts`, `src/lib/signals.ts`): EMA, SMA, VWAP, Bollinger, RSI, MACD, ATR, stochastic and OBV are computed in the dashboard from the live candles. The /signals page scans every tracked stock every 15 minutes.
 - **Research data** (`src/lib/data/research.ts`): news, fundamentals, earnings and US economic data come from Finnhub, Alpha Vantage and Yahoo. Rates, VIX, oil, gold and FX come from Yahoo with no key. Panels whose key is missing show N/A with the variable to add.
 - **Strategies, fund, investors and alerts** come only from the backend. Until `DEPTH_API_URL` is set those pages show N/A.
 

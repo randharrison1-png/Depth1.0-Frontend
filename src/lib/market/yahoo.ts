@@ -76,3 +76,16 @@ export async function yahooNews(query: string, count = 12): Promise<NewsItem[]> 
   const json = (await res.json()) as { news?: { uuid: string; title: string; publisher: string; link: string; providerPublishTime: number }[] };
   return (json.news ?? []).map((n) => ({ id: n.uuid, headline: n.title, source: n.publisher, url: n.link, time: n.providerPublishTime }));
 }
+
+/** Today's (or the last session's) 5-minute bars with real timestamps, for intraday VWAP. */
+export async function yahooIntraday(symbol: string): Promise<Candle[]> {
+  const r = await yahooChart(symbol, "1d", "5m");
+  const q = r.indicators.quote[0];
+  const out: Candle[] = [];
+  (r.timestamp ?? []).forEach((t, i) => {
+    const o = q.open[i], h = q.high[i], l = q.low[i], c = q.close[i];
+    if (o === null || h === null || l === null || c === null) return;
+    out.push({ time: t, open: o, high: h, low: l, close: c, volume: q.volume[i] ?? 0 });
+  });
+  return out;
+}
