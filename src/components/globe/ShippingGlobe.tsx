@@ -32,7 +32,7 @@ type Props = {
   focus: { lat: number; lng: number; altitude?: number } | null;
 };
 
-export const SHIP_TONE: Record<ShipCategory, string> = { tanker: "#F5F5F5", cargo: "#9A9A9A" };
+export const SHIP_TONE: Record<ShipCategory, string> = { tanker: "#F5F5F5", cargo: "#9A9A9A", other: "#5E5E5E" };
 const RED = new THREE.Color(colors.signalRed);
 
 function featureStyle(p: GlobePoint) {
@@ -93,7 +93,7 @@ function writeShipAttributes(obj: THREE.Points, ships: LiveShip[]) {
   ships.forEach((s, i) => {
     const c = new THREE.Color(SHIP_TONE[s.category]);
     col.set([c.r, c.g, c.b], i * 3);
-    kind[i] = s.category === "tanker" ? 0 : 1;
+    kind[i] = s.category === "tanker" ? 0 : s.category === "cargo" ? 1 : 2;
   });
   const geom = obj.geometry;
   geom.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3));

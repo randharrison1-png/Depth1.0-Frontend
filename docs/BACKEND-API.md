@@ -47,7 +47,7 @@ Data-provider keys (Alpaca, Finnhub, Alpha Vantage, aisstream.io) live only in t
 | Candles | Alpaca historical bars |
 | Heat map | Alpaca multi-symbol snapshots, polled once a minute |
 | World markets | EWU and EWJ ETF snapshots as stand-ins for FTSE 100 and Nikkei 225 |
-| Vessels | The frontend reads free live AIS itself (`/api/globe/ships`, Fintraffic Digitraffic). A backend AIS feed with wider coverage can replace it later. |
+| Vessels | The frontend reads free live AIS itself (`/api/globe/ships`): worldwide from aisstream.io when `AISSTREAM_API_KEY` is set, plus Fintraffic Digitraffic for the Baltic. |
 | Strategies, fund, investors | The backend's own database and the Alpaca trading account |
 
 ## Live WebSocket (relay)

@@ -1,9 +1,10 @@
 /**
- * Server-side fetchers for the globe's live layers. Every source here is free and
- * needs no API key. Each returns a LayerPayload and never throws: when a feed is
+ * Server-side fetchers for the globe's live layers. Every source here is free; only
+ * aisstream.io (worldwide ships) needs a key, AISSTREAM_API_KEY. Each returns a LayerPayload and never throws: when a feed is
  * down, the layer returns no points and `error` is set.
  */
 import { IMAGERY, type ImageryId } from "./layers";
+import { fetchAisstream } from "./aisstream";
 import { countriesIn } from "./countries";
 import { ECONOMIES, GEO_QUERY, LABOR_QUERY, WEATHER_SITES } from "./sites";
 import type { GlobePoint, LayerPayload } from "./types";
@@ -25,8 +26,8 @@ export type LiveShip = {
   mmsi: string;
   name: string;
   imo: string;
-  /** "tanker" | "cargo" from the AIS ship type code. */
-  category: "tanker" | "cargo";
+  /** From the AIS ship type code; "other" means the type has not been broadcast yet. */
+  category: "tanker" | "cargo" | "other";
   shipType: number;
   lat: number;
   lng: number;
@@ -46,7 +47,38 @@ type DtLocations = {
 };
 type DtVessel = { mmsi: number; name: string; imo: number; shipType: number; destination: string; draught: number };
 
-export async function fetchLiveShips(): Promise<{ ships: LiveShip[]; updated: string; source: string; coverage: string; error?: string }> {
+type ShipPayload = { ships: LiveShip[]; updated: string; source: string; coverage: string; error?: string };
+
+/**
+ * Live ships. With AISSTREAM_API_KEY set, aisstream.io gives worldwide coverage and
+ * Digitraffic fills in Baltic ship details; without it, Digitraffic alone (Baltic).
+ */
+export async function fetchLiveShips(): Promise<ShipPayload> {
+  const key = process.env.AISSTREAM_API_KEY;
+  if (!key) return fetchDigitraffic();
+  const [world, baltic] = await Promise.allSettled([fetchAisstream(key), fetchDigitraffic()]);
+  const merged = new Map<string, LiveShip>();
+  if (baltic.status === "fulfilled") for (const s of baltic.value.ships) merged.set(s.mmsi, s);
+  if (world.status === "fulfilled") {
+    for (const s of world.value) {
+      const b = merged.get(s.mmsi);
+      if (!b) merged.set(s.mmsi, s);
+      else if (s.time > b.time) merged.set(s.mmsi, { ...b, lat: s.lat, lng: s.lng, sog: s.sog, cog: s.cog, heading: s.heading, navStat: s.navStat, time: s.time });
+    }
+  }
+  const ships = [...merged.values()];
+  const newest = ships.reduce((m, s) => Math.max(m, s.time), 0);
+  const errors = [world.status === "rejected" ? msg(world.reason) : "", baltic.status === "fulfilled" ? baltic.value.error ?? "" : msg(baltic.reason)].filter(Boolean);
+  return {
+    ships,
+    updated: new Date(newest || Date.now()).toISOString(),
+    source: "aisstream.io + Fintraffic Digitraffic AIS (CC BY 4.0)",
+    coverage: world.status === "fulfilled" ? "Worldwide" : "Baltic Sea and approaches",
+    error: ships.length ? undefined : errors.join("; ") || undefined,
+  };
+}
+
+async function fetchDigitraffic(): Promise<ShipPayload> {
   const source = "Fintraffic Digitraffic AIS (CC BY 4.0)";
   const coverage = "Baltic Sea and approaches";
   try {

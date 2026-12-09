@@ -56,7 +56,7 @@ const fragment = /* glsl */ `
   uniform float detail; // 0 = dot, 1 = ship silhouette
   varying vec3 vColor;
   varying float vAngle;
-  varying float vKind; // 0 tanker, 1 cargo
+  varying float vKind; // 0 tanker, 1 cargo, 2 type not yet known (plain hull)
   void main() {
     vec2 p = gl_PointCoord * 2.0 - 1.0;
     if (detail < 0.5) {
@@ -77,7 +77,7 @@ const fragment = /* glsl */ `
       // Tanker: pipe rail down the centre line and a manifold across midships.
       if (abs(q.x) < 0.035 && q.y > -0.5 && q.y < 0.45) col *= 0.5;
       if (abs(q.y + 0.02) < 0.03 && abs(q.x) < halfW * 0.8) col *= 0.5;
-    } else {
+    } else if (vKind < 1.5) {
       // Cargo: rows of hatch covers.
       if (q.y > -0.55 && q.y < 0.45 && fract((q.y + 0.55) * 5.0) < 0.18) col *= 0.5;
     }

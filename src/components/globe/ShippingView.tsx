@@ -12,28 +12,63 @@ import { useGlobeLayers } from "./useGlobeLayers";
 
 const ShippingGlobe = dynamic(() => import("./ShippingGlobe"), {
   ssr: false,
-  loading: () => <p className="label absolute inset-0 grid place-items-center">Loading globe</p>,
+  loading: () => (
+    <p className="label absolute inset-0 grid place-items-center">
+      Loading globe
+    </p>
+  ),
 });
 
 const CATS: { id: ShipCategory; label: string; tone: string }[] = [
   { id: "tanker", label: "Tankers", tone: "#F5F5F5" },
   { id: "cargo", label: "Cargo", tone: "#9A9A9A" },
+  { id: "other", label: "Type pending", tone: "#5E5E5E" },
 ];
-const NAV_STATUS: Record<number, string> = { 0: "Under way", 1: "At anchor", 2: "Not under command", 3: "Restricted", 5: "Moored", 7: "Fishing", 8: "Sailing" };
+const CAT_LABEL: Record<ShipCategory, string> = {
+  tanker: "Tanker",
+  cargo: "Cargo",
+  other: "Not yet broadcast",
+};
+const CAT_RANK: Record<ShipCategory, number> = {
+  tanker: 0,
+  cargo: 1,
+  other: 2,
+};
+const NAV_STATUS: Record<number, string> = {
+  0: "Under way",
+  1: "At anchor",
+  2: "Not under command",
+  3: "Restricted",
+  5: "Moored",
+  7: "Fishing",
+  8: "Sailing",
+};
 const PROJECT_MIN = 30;
 
 function ago(ms: number) {
   const m = Math.max(0, Math.round(ms / 60_000));
-  return m < 1 ? "just now" : m < 90 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
+  return m < 1
+    ? "just now"
+    : m < 90
+      ? `${m} min ago`
+      : `${Math.round(m / 60)} h ago`;
 }
 
 export function ShippingView() {
-  const [layers, setLayers] = useState<Set<LayerId>>(() => new Set<LayerId>(["weather"]));
-  const [cats, setCats] = useState<Set<ShipCategory>>(() => new Set<ShipCategory>(["tanker", "cargo"]));
+  const [layers, setLayers] = useState<Set<LayerId>>(
+    () => new Set<LayerId>(["weather"]),
+  );
+  const [cats, setCats] = useState<Set<ShipCategory>>(
+    () => new Set<ShipCategory>(["tanker", "cargo", "other"]),
+  );
   const [backdrop, setBackdrop] = useState<ImageryId | null>(null);
   const [feature, setFeature] = useState<GlobePoint | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const [focus, setFocus] = useState<{ lat: number; lng: number; altitude?: number } | null>(null);
+  const [focus, setFocus] = useState<{
+    lat: number;
+    lng: number;
+    altitude?: number;
+  } | null>(null);
   const [query, setQuery] = useState("");
   const [tick, setTick] = useState(0);
   const live = useGlobeLayers(layers);
@@ -58,30 +93,58 @@ export function ShippingView() {
       return next;
     });
     // The drought layer is the soil-moisture image.
-    if (id === "drought") setBackdrop((b) => (layers.has("drought") ? (b === "soil" ? null : b) : "soil"));
-    if (id === "satellite" && layers.has("satellite") && backdrop !== "soil") setBackdrop(null);
+    if (id === "drought")
+      setBackdrop((b) =>
+        layers.has("drought") ? (b === "soil" ? null : b) : "soil",
+      );
+    if (id === "satellite" && layers.has("satellite") && backdrop !== "soil")
+      setBackdrop(null);
     setFeature((f) => (f && f.layer === id ? null : f));
   };
 
-  const ship: LiveShip | null = useMemo(() => ships.find((s) => s.mmsi === selected) ?? null, [ships, selected]);
+  const ship: LiveShip | null = useMemo(
+    () => ships.find((s) => s.mmsi === selected) ?? null,
+    [ships, selected],
+  );
   const now = tick || (ship ? ship.time : 0);
   const projected = ship ? deadReckon(ship, now) : null;
 
   // Selected ship: track from reports seen this visit, then 30 minutes ahead on its course.
   const paths = useMemo<GlobePathLine[]>(() => {
     if (!ship || !projected) return [];
-    const track = (tracks.get(ship.mmsi) ?? []).map(([la, ln]) => [la, ln] as [number, number]);
+    const track = (tracks.get(ship.mmsi) ?? []).map(
+      ([la, ln]) => [la, ln] as [number, number],
+    );
     const out: GlobePathLine[] = [];
-    if (track.length) out.push({ id: "track", coords: [...track, projected], color: "rgba(153,153,153,0.9)", dash: false });
+    if (track.length)
+      out.push({
+        id: "track",
+        coords: [...track, projected],
+        color: "rgba(153,153,153,0.9)",
+        dash: false,
+      });
     if (ship.sog >= 0.5 && ship.navStat !== 1 && ship.navStat !== 5) {
-      const ahead = deadReckon({ ...ship, lat: projected[0], lng: projected[1], time: now - PROJECT_MIN * 60_000 }, now);
-      out.push({ id: "ahead", coords: [projected, ahead], color: "rgba(245,245,245,0.9)", dash: true });
+      const ahead = deadReckon(
+        {
+          ...ship,
+          lat: projected[0],
+          lng: projected[1],
+          time: now - PROJECT_MIN * 60_000,
+        },
+        now,
+      );
+      out.push({
+        id: "ahead",
+        coords: [projected, ahead],
+        color: "rgba(245,245,245,0.9)",
+        dash: true,
+      });
     }
     return out;
   }, [ship, tracks, projected, now]);
 
   const counts = useMemo(() => {
-    const m = { tanker: 0, cargo: 0 } as Record<ShipCategory, number>;
+    const m = { tanker: 0, cargo: 0, other: 0 } as Record<ShipCategory, number>;
     ships.forEach((s) => m[s.category]++);
     return m;
   }, [ships]);
@@ -89,8 +152,20 @@ export function ShippingView() {
   const results = useMemo(() => {
     const q = query.trim().toUpperCase();
     return ships
-      .filter((s) => cats.has(s.category) && (!q || s.name.toUpperCase().includes(q) || s.mmsi.includes(q) || s.imo.includes(q) || s.destination.toUpperCase().includes(q)))
-      .sort((a, b) => (a.category === b.category ? b.sog - a.sog : a.category === "tanker" ? -1 : 1))
+      .filter(
+        (s) =>
+          cats.has(s.category) &&
+          (!q ||
+            s.name.toUpperCase().includes(q) ||
+            s.mmsi.includes(q) ||
+            s.imo.includes(q) ||
+            s.destination.toUpperCase().includes(q)),
+      )
+      .sort((a, b) =>
+        a.category === b.category
+          ? b.sog - a.sog
+          : CAT_RANK[a.category] - CAT_RANK[b.category],
+      )
       .slice(0, 80);
   }, [ships, cats, query]);
 
@@ -130,8 +205,13 @@ export function ShippingView() {
 
         <div className="pointer-events-none absolute inset-x-0 top-0 bottom-10 flex flex-col gap-2 p-3">
           <div className="pointer-events-auto flex flex-wrap items-center gap-px">
-            <span className={`label mr-2 flex items-center gap-2 ${live.ships.error ? "text-signal" : ""}`}>
-              <span className={`size-2 ${live.ships.error ? "bg-signal" : "bg-inverted"}`} aria-hidden />
+            <span
+              className={`label mr-2 flex items-center gap-2 ${live.ships.error ? "text-signal" : ""}`}
+            >
+              <span
+                className={`size-2 ${live.ships.error ? "bg-signal" : "bg-inverted"}`}
+                aria-hidden
+              />
               Live AIS
             </span>
             {CATS.map((c) => (
@@ -141,19 +221,33 @@ export function ShippingView() {
                 aria-pressed={cats.has(c.id)}
                 className={`label flex h-8 cursor-pointer items-center gap-2 border px-2.5 ${cats.has(c.id) ? "border-border bg-surface text-primary!" : "border-border bg-background opacity-50"}`}
               >
-                <span className="size-2" style={{ background: c.tone }} aria-hidden />
+                <span
+                  className="size-2"
+                  style={{ background: c.tone }}
+                  aria-hidden
+                />
                 {c.label}
-                <span className="numeric-data text-secondary">{counts[c.id]}</span>
+                <span className="numeric-data text-secondary">
+                  {counts[c.id]}
+                </span>
               </button>
             ))}
-            <button
-              onClick={() => setFocus({ lat: 59, lng: 22, altitude: 0.35 })}
-              className="label h-8 cursor-pointer border border-border bg-surface px-2.5 hover:text-primary"
-            >
-              Zoom to coverage
-            </button>
+            {live.ships.coverage !== "Worldwide" && (
+              <button
+                onClick={() => setFocus({ lat: 59, lng: 22, altitude: 0.35 })}
+                className="label h-8 cursor-pointer border border-border bg-surface px-2.5 hover:text-primary"
+              >
+                Zoom to coverage
+              </button>
+            )}
           </div>
-          <LayerPanel enabled={layers} onToggle={toggleLayer} status={live.status} backdrop={backdrop} onBackdrop={setBackdrop} />
+          <LayerPanel
+            enabled={layers}
+            onToggle={toggleLayer}
+            status={live.status}
+            backdrop={backdrop}
+            onBackdrop={setBackdrop}
+          />
         </div>
         <p className="label pointer-events-none absolute bottom-3 left-3 max-w-[75%]">
           {live.ships.error
@@ -167,23 +261,42 @@ export function ShippingView() {
           <section className="border-b border-border p-4">
             <div className="mb-2 flex items-baseline justify-between">
               <h2 className="label">{feature.kind}</h2>
-              <button onClick={() => setFeature(null)} className="label cursor-pointer hover:text-primary">Clear</button>
+              <button
+                onClick={() => setFeature(null)}
+                className="label cursor-pointer hover:text-primary"
+              >
+                Clear
+              </button>
             </div>
-            <p className={`ticker mb-2 text-base ${feature.alert ? "text-signal" : ""}`}>{feature.name}</p>
+            <p
+              className={`ticker mb-2 text-base ${feature.alert ? "text-signal" : ""}`}
+            >
+              {feature.name}
+            </p>
             <dl className="numeric-data text-[12px]">
               {(feature.facts ?? []).map(([k, v]) => (
-                <div key={k} className="flex justify-between gap-4 border-b border-border/60 py-1">
+                <div
+                  key={k}
+                  className="flex justify-between gap-4 border-b border-border/60 py-1"
+                >
                   <dt className="label shrink-0">{k}</dt>
                   <dd className="text-right">{v}</dd>
                 </div>
               ))}
               <div className="flex justify-between gap-4 py-1">
                 <dt className="label">Lat, lng</dt>
-                <dd className="text-right">{feature.lat.toFixed(2)}, {feature.lng.toFixed(2)}</dd>
+                <dd className="text-right">
+                  {feature.lat.toFixed(2)}, {feature.lng.toFixed(2)}
+                </dd>
               </div>
             </dl>
             {feature.url && (
-              <a href={feature.url} target="_blank" rel="noreferrer" className="label mt-2 inline-block underline hover:text-primary">
+              <a
+                href={feature.url}
+                target="_blank"
+                rel="noreferrer"
+                className="label mt-2 inline-block underline hover:text-primary"
+              >
                 Source
               </a>
             )}
@@ -196,49 +309,87 @@ export function ShippingView() {
             <div className="flex flex-col gap-2">
               <div className="flex items-baseline justify-between">
                 <span className="ticker text-base">{ship.name}</span>
-                <button onClick={() => setSelected(null)} className="label cursor-pointer hover:text-primary">Clear</button>
+                <button
+                  onClick={() => setSelected(null)}
+                  className="label cursor-pointer hover:text-primary"
+                >
+                  Clear
+                </button>
               </div>
               <dl className="numeric-data grid grid-cols-2 gap-x-4 text-[12px]">
                 {(
                   [
-                    ["Type", `${ship.category === "tanker" ? "Tanker" : "Cargo"} · AIS ${ship.shipType}`],
+                    [
+                      "Type",
+                      ship.shipType
+                        ? `${CAT_LABEL[ship.category]} · AIS ${ship.shipType}`
+                        : CAT_LABEL[ship.category],
+                    ],
                     ["Status", NAV_STATUS[ship.navStat] ?? "Unknown"],
                     ["MMSI", ship.mmsi],
                     ["IMO", ship.imo || "n/a"],
                     ["Destination", ship.destination || "n/a"],
-                    ["Draught", ship.draughtM ? `${ship.draughtM.toFixed(1)} m` : "n/a"],
+                    [
+                      "Draught",
+                      ship.draughtM ? `${ship.draughtM.toFixed(1)} m` : "n/a",
+                    ],
                     ["Speed", `${ship.sog.toFixed(1)} KN`],
                     ["Course", `${ship.cog.toFixed(0).padStart(3, "0")}°`],
-                    ["Last report", `${ship.lat.toFixed(3)}, ${ship.lng.toFixed(3)} · ${ago(now - ship.time)}`],
-                    ["Projected now", `${projected[0].toFixed(3)}, ${projected[1].toFixed(3)}`],
-                    ["Track this visit", `${tracks.get(ship.mmsi)?.length ?? 0} reports`],
+                    [
+                      "Last report",
+                      `${ship.lat.toFixed(3)}, ${ship.lng.toFixed(3)} · ${ago(now - ship.time)}`,
+                    ],
+                    [
+                      "Projected now",
+                      `${projected[0].toFixed(3)}, ${projected[1].toFixed(3)}`,
+                    ],
+                    [
+                      "Track this visit",
+                      `${tracks.get(ship.mmsi)?.length ?? 0} reports`,
+                    ],
                   ] as const
                 ).map(([k, v]) => (
-                  <div key={k} className="col-span-2 flex justify-between border-b border-border/60 py-1">
+                  <div
+                    key={k}
+                    className="col-span-2 flex justify-between border-b border-border/60 py-1"
+                  >
                     <dt className="label">{k}</dt>
                     <dd className="text-right">{v}</dd>
                   </div>
                 ))}
               </dl>
-              <p className="text-[11px] text-secondary">Grey line: reports seen since you opened the page. Dashed line: next {PROJECT_MIN} minutes on current course and speed.</p>
+              <p className="text-[11px] text-secondary">
+                Grey line: reports seen since you opened the page. Dashed line:
+                next {PROJECT_MIN} minutes on current course and speed.
+              </p>
             </div>
           ) : (
-            <p className="text-sm text-secondary">Click a ship on the globe or pick one below.</p>
+            <p className="text-sm text-secondary">
+              Click a ship on the globe or pick one below.
+            </p>
           )}
         </section>
 
         {live.headlines.length > 0 && (
           <section className="border-b border-border p-4">
-            <h2 className="label mb-2">Headlines · geopolitics and labor · 72 h</h2>
+            <h2 className="label mb-2">
+              Headlines · geopolitics and labor · 72 h
+            </h2>
             <ul className="flex max-h-72 flex-col overflow-y-auto text-[12px]">
               {live.headlines.slice(0, 40).map((h) => (
                 <li key={h.url} className="border-b border-border/60 py-1.5">
-                  <a href={h.url} target="_blank" rel="noreferrer" className="hover:text-primary">
+                  <a
+                    href={h.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="hover:text-primary"
+                  >
                     {h.title}
                   </a>
                   <p className="numeric-data mt-0.5 text-[11px] text-secondary">
                     {h.layer === "labor" ? "LABOR" : "GEO"}
-                    {h.region ? ` · ${h.region.toUpperCase()}` : ""} · {h.source} · {h.time.slice(5, 16).replace("T", " ")}
+                    {h.region ? ` · ${h.region.toUpperCase()}` : ""} ·{" "}
+                    {h.source} · {h.time.slice(5, 16).replace("T", " ")}
                   </p>
                 </li>
               ))}
@@ -261,13 +412,25 @@ export function ShippingView() {
                   onClick={() => selectShip(s)}
                   className={`flex w-full cursor-pointer items-center gap-2 border-b border-border/60 py-1.5 text-left hover:bg-elevated ${selected === s.mmsi ? "bg-elevated" : ""}`}
                 >
-                  <span className="size-2 shrink-0" style={{ background: s.category === "tanker" ? "#F5F5F5" : "#9A9A9A" }} aria-hidden />
+                  <span
+                    className="size-2 shrink-0"
+                    style={{ background: CATS[CAT_RANK[s.category]].tone }}
+                    aria-hidden
+                  />
                   <span className="truncate">{s.name}</span>
-                  <span className="ml-auto shrink-0 text-secondary">{s.sog >= 0.5 ? `${s.sog.toFixed(1)} KN` : "STOPPED"}</span>
+                  <span className="ml-auto shrink-0 text-secondary">
+                    {s.sog >= 0.5 ? `${s.sog.toFixed(1)} KN` : "STOPPED"}
+                  </span>
                 </button>
               </li>
             ))}
-            {!ships.length && <li className="py-2 text-secondary">{live.ships.error ? "Live AIS is unavailable right now." : "Loading live ships…"}</li>}
+            {!ships.length && (
+              <li className="py-2 text-secondary">
+                {live.ships.error
+                  ? "Live AIS is unavailable right now."
+                  : "Loading live ships…"}
+              </li>
+            )}
           </ul>
         </section>
       </aside>
